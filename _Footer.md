@@ -1,1 +1,1 @@
-aws-tui documentation — generated; do not edit here.
+aws-tui documentation | Apache-2.0

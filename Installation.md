@@ -1,110 +1,58 @@
-# 1. Bootstrapping the Homebrew formula
+# 1. Installation
 
-Run this **once**, immediately after the first PyPI release lands.
-The v0.8.0 code has been cut in-repo, but the PyPI publish is still
-pending; do not run this bootstrap until the wheel and sdist are
-visible on PyPI. After that, the `bump-homebrew` job in
-`.github/workflows/release.yml` opens PRs against the tap
-automatically — bootstrapping just gets the first formula in
-place.
+aws-tui supports Python 3.11, 3.12, and 3.13 on macOS, Linux, and Windows.
+Until the first PyPI release is published, install the application directly
+from its Git repository.
 
-## 1.1. Prerequisites
+## 1.1. Isolated application install
 
-- First `aws-tui` wheel + sdist visible on PyPI.
-- The `thekaveh/homebrew-aws-tui` repo exists and is empty.
-- `brew` installed locally for the smoke test.
-
-## 1.2. Steps
+Use either `pipx` or `uv tool` so aws-tui and its dependencies remain isolated
+from system Python packages:
 
 ```bash
-# 1. Clone the tap repo.
-git clone https://github.com/thekaveh/homebrew-aws-tui ~/repos/homebrew-aws-tui
-cd ~/repos/homebrew-aws-tui
-
-mkdir -p Formula
-
-# 2. Compute the published sdist's sha256.
-PKG_URL="https://files.pythonhosted.org/packages/source/a/aws-tui/aws_tui-0.8.0.tar.gz"
-curl --fail --location --silent -o /tmp/aws-tui.tar.gz "$PKG_URL"
-PKG_SHA="$(shasum -a 256 /tmp/aws-tui.tar.gz | awk '{print $1}')"
-echo "PKG_URL=$PKG_URL"
-echo "PKG_SHA=$PKG_SHA"
-
-# 3. Generate the resource stanzas for runtime deps. brew has a
-#    helper for this; without it you'd hand-enumerate every transitive.
-#    pip-audit / pipgrip can produce equivalent output if brew's
-#    bundled tooling isn't preferred.
-brew install pipgrip || true
-pipgrip --tree aws-tui  # inspect to confirm the closure
-# Pour the auto-generated formula into ./Formula/aws-tui.rb.
-poet-py3.12 -f aws-tui > Formula/aws-tui.rb || \
-    homebrew-pypi-poet aws-tui > Formula/aws-tui.rb
+pipx install git+https://github.com/thekaveh/aws-tui.git
 ```
-
-If `homebrew-pypi-poet` isn't on PATH:
 
 ```bash
-pipx install homebrew-pypi-poet
-homebrew-pypi-poet aws-tui > Formula/aws-tui.rb
+uv tool install git+https://github.com/thekaveh/aws-tui.git
 ```
 
-Then **manually clean up** the generated formula. The two
-fields that the auto-bump workflow expects to be on their own
-top-level lines before any `resource` blocks are:
-
-```ruby
-url "https://files.pythonhosted.org/packages/source/a/aws-tui/aws_tui-0.8.0.tar.gz"
-sha256 "<PKG_SHA from step 2>"
-```
-
-Add a test stanza at the bottom that smoke-tests the CLI entry
-point:
-
-```ruby
-test do
-  assert_match version.to_s, shell_output("#{bin}/aws-tui --version")
-end
-```
-
-## 1.3. Smoke test locally
+Verify the installed console entry point:
 
 ```bash
-brew install --build-from-source ./Formula/aws-tui.rb
 aws-tui --version
-brew test aws-tui
-brew uninstall aws-tui
 ```
 
-## 1.4. Commit + push
+## 1.2. Development install
 
 ```bash
-git add Formula/aws-tui.rb
-git commit -m "aws-tui 0.8.0 (initial)"
-git push origin main
+git clone https://github.com/thekaveh/aws-tui.git
+cd aws-tui
+uv sync --locked --all-groups
+uv run aws-tui
 ```
 
-## 1.5. Document the install
+The lockfile is the reproducibility baseline for development and CI. See
+[Platforms](Platforms.md) for terminal and font guidance, then
+[Connections](Connections.md) to configure AWS profiles or S3-compatible
+endpoints.
 
-In the tap repo's README:
+## 1.3. Demo mode
 
-```markdown
-# homebrew-aws-tui
+Launch the complete interface against deterministic in-memory providers when
+AWS credentials are unavailable:
 
-Homebrew tap for aws-tui.
-
-## Install
-
-    brew install thekaveh/aws-tui/aws-tui
-
-## Updates
-
-Tracking [PyPI releases](https://pypi.org/project/aws-tui/);
-bumps are opened automatically by the upstream release workflow.
+```bash
+aws-tui --demo
 ```
 
-## 1.6. After bootstrap
+Demo mode does not write the user's aws-tui configuration and does not issue
+AWS requests. Its local filesystem pane still points at the real local
+filesystem.
 
-Tag v0.8.1 in the main repo (whenever the next patch ships) and
-confirm the `bump-homebrew` job opens a PR against the tap
-within a few minutes of the PyPI publish. From here it's
-fully automated; you just merge the PR.
+## 1.4. Release channels
+
+The repository contains PyPI, TestPyPI, GitHub Release, and Homebrew automation,
+but the public PyPI package and Homebrew tap are not yet available. The Git
+installation above is the supported installation path until that first release
+completes.
