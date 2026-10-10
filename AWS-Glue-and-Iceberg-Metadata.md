@@ -44,15 +44,15 @@ queries. Each tab owns its own loading, failure, retry, paging, and selection
 state, so one failed query does not erase successful sibling tabs.
 
 The bounded limits and required permissions are documented in the
-[Cookbook](Cookbook.md#71-iceberg-detection-and-metadata-views). These
+[Cookbook](Cookbook#71-iceberg-detection-and-metadata-views). These
 queries incur ordinary Athena workgroup and result-storage behavior.
 
 A seventh tab, **Peek**, previews table rows by querying the table's S3 location directly with a local DuckDB engine instead of Athena. There is no workgroup, query execution, or query bill.
 
-It needs the optional `duckdb` extra (the [Git installation with the DuckDB extra](Installation.md#2-optional-extras)) and an AWS profile connection. It does not appear for `s3-compatible` connections. Without the extra installed, it stays present and selectable. Choosing it reports the missing engine with an install prompt rather than disappearing silently.
+It needs the optional `duckdb` extra (the [Git installation with the DuckDB extra](Installation#2-optional-extras)) and an AWS profile connection. It does not appear for `s3-compatible` connections. Without the extra installed, it stays present and selectable. Choosing it reports the missing engine with an install prompt rather than disappearing silently.
 
 Its row limit is a real ceiling, not a local-window widen. The load-more control reruns a genuinely new scan at the next row-limit step (100 → 1,000 → 10,000). This differs from the same control on the six metadata tabs above. See the
-[Cookbook](Cookbook.md#74-local-row-preview-with-duckdb-peek) for a full
+[Cookbook](Cookbook#74-local-row-preview-with-duckdb-peek) for a full
 walkthrough.
 
 ## 4. Athena handoffs

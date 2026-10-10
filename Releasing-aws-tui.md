@@ -296,7 +296,7 @@ environment:
 
 1. Create empty repo `thekaveh/homebrew-aws-tui` on GitHub.
 2. After the first PyPI release lands, bootstrap the
-   formula manually — see [`docs/homebrew-bootstrap.md`](Homebrew-Bootstrap.md).
+   formula manually — see [`docs/homebrew-bootstrap.md`](Homebrew-Bootstrap).
    From the next release onward the `bump-homebrew` workflow opens PRs
    automatically.
 

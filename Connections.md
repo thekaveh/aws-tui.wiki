@@ -1,7 +1,7 @@
 # Connections
 
 Use connections to select an AWS profile or an S3-compatible endpoint.
-See the [cookbook](Cookbook.md) for a local S3Mock setup example.
+See the [cookbook](Cookbook) for a local S3Mock setup example.
 
 A **Connection** is the unit aws-tui authenticates as. Two kinds:
 
@@ -111,7 +111,7 @@ variables; changing those variables alone cannot override it.
 Use `aws-tui --profile NAME` to select an existing AWS profile explicitly.
 Use `aws-tui --connection NAME` to select an exact configured connection.
 These flags are mutually exclusive and override ordinary default selection.
-See [launch selectors](Cookbook.md#18-open-a-source-service-or-directory-from-the-cli)
+See [launch selectors](Cookbook#18-open-a-source-service-or-directory-from-the-cli)
 for session overrides and failure behavior.
 
 For AWS connections, region resolution follows the explicit connection
@@ -214,7 +214,7 @@ Why this is useful day-to-day:
 
 The `,` key opens **Settings** where you can add, edit, or delete
 `s3-compatible` connections (see the
-[`docs/cookbook.md` S3Mock walkthrough](Cookbook.md#1-connect-to-and-switch-between-data-sources)).
+[`docs/cookbook.md` S3Mock walkthrough](Cookbook#1-connect-to-and-switch-between-data-sources)).
 AWS profiles are read-only from aws-tui's perspective — manage those
 through the standard `~/.aws/` tooling.
 
@@ -372,7 +372,7 @@ aws-tui writes a durable JSONL `begin` record under
 operations save a durable history summary before removing their active journal.
 Startup scans current-schema interrupted journals in a background worker and shows their outcomes as unknown in Recovery. Legacy diagnostic streams are excluded from History and Recovery. Automatic replay and multipart resume,
 including persisted upload IDs, remain unsupported; see the
-[cookbook](Cookbook.md#4-inspect-transfer-history-and-recovery-after-a-restart) for
+[cookbook](Cookbook#4-inspect-transfer-history-and-recovery-after-a-restart) for
 inspection and cleanup.
 
 Recovery does not replace a service while an Athena query or EMR cancellation is active.

@@ -7,7 +7,7 @@
 ## 1. File locations
 
 `<config-dir>` and `<cache-dir>` are platform-specific; see
-[Supported Platforms](Supported-Platforms.md#1-quick-reference) for exact
+[Supported Platforms](Supported-Platforms#1-quick-reference) for exact
 macOS, Linux, and Windows paths. Existing legacy XDG directories are
 preserved when present.
 
@@ -31,11 +31,11 @@ preserved when present.
 | `AWS_CONFIG_FILE` | `~/.aws/config` | Overrides the shared AWS config path used for profile discovery. `~` and environment variables in the value are expanded. |
 | `AWS_SHARED_CREDENTIALS_FILE` | `~/.aws/credentials` | Overrides the shared AWS credentials path used for profile discovery. `~` and environment variables in the value are expanded. |
 | `AWS_TUI_DEMO` | unset | Truthy values `1`, `true`, and `yes` launch demo mode with seeded in-memory data. Equivalent to `aws-tui --demo`. |
-| `${PREFIX}_ACCESS_KEY_ID` / `${PREFIX}_SECRET_ACCESS_KEY` / optional `${PREFIX}_SESSION_TOKEN` | per-connection | Read by `ConnectionResolver` when a `[connections.<name>]` entry in `config.toml` sets `credentials = "env:PREFIX_"`. See [Connections](Connections.md) for the full pattern. |
+| `${PREFIX}_ACCESS_KEY_ID` / `${PREFIX}_SECRET_ACCESS_KEY` / optional `${PREFIX}_SESSION_TOKEN` | per-connection | Read by `ConnectionResolver` when a `[connections.<name>]` entry in `config.toml` sets `credentials = "env:PREFIX_"`. See [Connections](Connections) for the full pattern. |
 | `XDG_CONFIG_HOME` | per-OS default | Linux: used by `platformdirs` when no legacy `~/.config/aws-tui` directory already exists. macOS and Windows use the platform-native location regardless. |
 | `XDG_CACHE_HOME` | per-OS default | Linux: used by `platformdirs` when no legacy `~/.cache/aws-tui` directory already exists. macOS and Windows use the platform-native location regardless. |
 | `AWS_TUI_TRANSFER_LINGER` | `3.0` | Seconds a finished transfer's row stays visible in the transfers overlay before it fades. Test-only knob — short values make `pytest` runs faster. |
-| `TEXTUAL_SMOOTH_SCROLL` | `0` — aws-tui sets it at launch unless you already have | Textual's switch for the in-band window-resize protocol (DEC private mode 2048). aws-tui defaults it off so the `SIGWINCH` resize fallback stays live. The cost is that scrollbar drags animate instead of tracking the pointer and mouse coordinates stay whole cells — both already true on Terminal.app and iTerm2. Set it to `1` for Textual's own default. See [Window resize](Supported-Platforms.md#31-window-resize). |
+| `TEXTUAL_SMOOTH_SCROLL` | `0` — aws-tui sets it at launch unless you already have | Textual's switch for the in-band window-resize protocol (DEC private mode 2048). aws-tui defaults it off so the `SIGWINCH` resize fallback stays live. The cost is that scrollbar drags animate instead of tracking the pointer and mouse coordinates stay whole cells — both already true on Terminal.app and iTerm2. Set it to `1` for Textual's own default. See [Window resize](Supported-Platforms#31-window-resize). |
 
 aws-tui does not launch AWS CLI SSO setup or write credentials. Run `aws sso
 login --profile <name>` in a terminal when prompted, then press `a` to retry
@@ -57,12 +57,12 @@ Transfer summaries and current-schema interrupted journals live under the
 application cache directory. Retention defaults to the newest 100 summaries;
 there is no configuration setting for transfer resume or automatic retry.
 **Clear history** removes validated owned metadata only and preserves active
-operations and source/destination files. See [Cookbook](Cookbook.md#4-inspect-transfer-history-and-recovery-after-a-restart).
+operations and source/destination files. See [Cookbook](Cookbook#4-inspect-transfer-history-and-recovery-after-a-restart).
 
 The global `app.transfer_history` action defaults to `Ctrl+T`. Remap it through
 `[keybindings]` as with other actions, or set it to `[]` to disable its shortcut.
 An existing custom binding using `Ctrl+T` must be moved or the history action
-remapped to avoid a new collision. See [Keybindings](Keybindings.md#7-transfer-history-binding-migration).
+remapped to avoid a new collision. See [Keybindings](Keybindings#7-transfer-history-binding-migration).
 
 ## 5. Local Athena SQL drafts
 
@@ -98,6 +98,6 @@ fails, **Retry draft cleanup** retries deletion while the setting stays off. Del
 edit again to save a new revision.
 
 Draft contents are not collected by
-`doctor` or support diagnostics. See [Athena](Amazon-Athena.md#6-local-sql-draft-recovery)
-for recovery and [Cookbook](Cookbook.md#66-save-and-recover-local-sql-drafts)
+`doctor` or support diagnostics. See [Athena](Amazon-Athena#6-local-sql-draft-recovery)
+for recovery and [Cookbook](Cookbook#66-save-and-recover-local-sql-drafts)
 for the keyboard procedure and shutdown limits.

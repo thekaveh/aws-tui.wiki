@@ -16,7 +16,7 @@ uv run pytest tests/unit tests/integration --cov=aws_tui --cov-report=term-missi
 
 ## 2. Layout
 
-This repo follows a strict layer architecture; see [docs/architecture.md](Architecture.md):
+This repo follows a strict layer architecture; see [docs/architecture.md](Architecture):
 
 ```
 View (Textual)  →  ViewModel (VMx)  →  Service plugins  →  Domain ops  →  Infrastructure
@@ -111,8 +111,8 @@ Scopes follow the layer names (`infra`, `domain`, `vm`, `services`, `ui`, `app`,
   not start hosted checks. Do not dispatch workflows during local-only work.
   A macOS result does not establish Linux or Windows compatibility. Requirements
   for evidence from another platform remain open until that evidence exists.
-- New services go under `src/aws_tui/services/<name>/` and register in `src/aws_tui/composition.py`. See [docs/adding-a-service.md](Adding-a-New-Service.md).
-- Adding an AWS API call? Run integration tests against `moto`. For S3-compatible quirks, add a note in [docs/connections.md](Connections.md).
+- New services go under `src/aws_tui/services/<name>/` and register in `src/aws_tui/composition.py`. See [docs/adding-a-service.md](Adding-a-New-Service).
+- Adding an AWS API call? Run integration tests against `moto`. For S3-compatible quirks, add a note in [docs/connections.md](Connections).
 
 ### 5.1. Windows unit reliability
 
@@ -134,4 +134,4 @@ The final PR-head push and pull-request runs also passed on attempt 1. These his
 
 ## 6. Code of conduct
 
-Participation in this project is governed by the [Contributor Covenant Code of Conduct](Contributor-Covenant-Code-of-Conduct.md).
+Participation in this project is governed by the [Contributor Covenant Code of Conduct](Contributor-Covenant-Code-of-Conduct).

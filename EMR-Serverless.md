@@ -196,7 +196,7 @@ receive another request. The hint is disabled and the palette entry is removed
 when the selected run is ineligible or a request is pending.
 
 If your custom keymap already uses `x` for another action, explicitly remap `emr.cancel` to a distinct unused key. For example, use `z`. See
-[Migrating custom x bindings](Keybindings.md#21-migrating-custom-x-bindings)
+[Migrating custom x bindings](Keybindings#21-migrating-custom-x-bindings)
 for the configuration example and the entire-overlay fallback on collision.
 
 The danger confirmation **Cancel EMR job run?** names the exact source
@@ -228,8 +228,8 @@ S3 and CloudWatch. VMx owns lifecycle, commands, observable state, paging, and m
 Textual owns focus and rendering.
 
 The exact AWS operations and pinned SDK model are recorded in the
-[Consumed Contract Ledger](Consumed-Contract-Ledger.md). The complete keyboard
-surface is in [Keybindings](Keybindings.md).
+[Consumed Contract Ledger](Consumed-Contract-Ledger). The complete keyboard
+surface is in [Keybindings](Keybindings).
 
 ## 6. Verification and demo
 

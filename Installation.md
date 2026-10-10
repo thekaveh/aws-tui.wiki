@@ -60,8 +60,8 @@ uv run aws-tui
 ```
 
 The lockfile is the reproducibility baseline for development and CI. See
-[Platforms](Supported-Platforms.md) for terminal and font guidance, then
-[Connections](Connections.md) to configure AWS profiles or S3-compatible
+[Platforms](Supported-Platforms) for terminal and font guidance, then
+[Connections](Connections) to configure AWS profiles or S3-compatible
 endpoints.
 
 ## 4. Demo mode

@@ -174,7 +174,7 @@ same size.
 | Refresh active view | `r` | Reloads only the selected Catalog, Jobs, or Crawlers view. |
 | Load more rows in the focused list | `l`, or `:` / `Ctrl+K`, then **Load more Glue rows** | Runs `glue.load_more`. Fetches the next page for the focused Glue list (databases, tables, partitions, jobs, runs, crawlers, or the focused Iceberg metadata tab); clicking a list footer that reads `more available` does the same. Disabled when the list has no further page or hit its 1,000-item safety limit. On the Iceberg **Peek** tab the same control instead reruns a genuinely new local DuckDB query at the next row-limit step (100 → 1,000 → 10,000). Its ceiling is real, not a local-window widen, and its footer never reads `more available`. |
 | Switch AWS source | `Shift+S` | Runs `app.swap_source` and rebuilds Glue under the next resolver-ordered supported AWS profile and region. The bordered **Source** selector can instead choose an exact source. |
-| Compare table definitions | `Ctrl+G` | Runs `glue.compare_tables`. Opens independent Left/Right source, region and table selection; no counterpart is selected automatically. See the [comparison workflow](AWS-Glue-and-Iceberg-Metadata.md#5-compare-table-definitions) for modal keys, refresh and full-summary copy. |
+| Compare table definitions | `Ctrl+G` | Runs `glue.compare_tables`. Opens independent Left/Right source, region and table selection; no counterpart is selected automatically. See the [comparison workflow](AWS-Glue-and-Iceberg-Metadata#5-compare-table-definitions) for modal keys, refresh and full-summary copy. |
 | Copy selected table reference | `y` | Runs `glue.copy_table_ref`. The canonical, fully quoted identifier and its source identity are retained in the authoritative typed in-app clipboard. The OS clipboard write then goes through the single app-level writer. Its toast names the channel that actually accepted the text and never reports an unacknowledged OSC 52 write as a copy. |
 | Open selected table location in S3 | `:` / `Ctrl+K`, then **Open table location in S3** | `glue.open_s3_location` is palette-only and absent from `KeymapStore.DEFAULT_BINDINGS`. It preserves the exact Glue connection name and region; malformed or missing locations do not navigate. |
 | Query selected table in Athena | `Shift+Q` (`Q`) or `:` / `Ctrl+K`, then **Query table in Athena** | Runs `glue.query_in_athena` for a visible selected Glue table. It opens Athena, resolves the exact catalog/database request context, and prefills the quoted `SELECT * FROM "database"."table" LIMIT 5`; it does not execute the query. |
@@ -239,7 +239,7 @@ detail. The active-view controls are:
 
 Unavailable buttons are omitted, and `Shift+Tab` is the exact reverse order.
 The six result actions appear with configured keys in Help and the Athena
-command palette. See [loaded result semantics](Amazon-Athena.md#7-inspect-and-control-loaded-results)
+command palette. See [loaded result semantics](Amazon-Athena#7-inspect-and-control-loaded-results)
 for JSON encoding, paging scope, reset behavior, and clipboard limitations.
 
 Bare printable bindings, including `i`, `W`, `C`, and `D`, are deliberately
@@ -346,7 +346,7 @@ Custom keybindings replace defaults, for example:
 
 Choose keys unused by the rest of your overlay. Existing collision validation
 rejects conflicting overrides and falls back to the default map. Hints display
-the resolved keys. See [EMR Serverless logs](EMR-Serverless.md#21-cloudwatch-source-and-loaded-data)
+the resolved keys. See [EMR Serverless logs](EMR-Serverless#21-cloudwatch-source-and-loaded-data)
 for source states, limits, late-arrival behavior and credential recovery.
 
 ## 3. Action IDs

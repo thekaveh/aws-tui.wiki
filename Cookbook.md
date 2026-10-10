@@ -210,7 +210,7 @@ connections via the in-app **Settings** nav page (`,`) — they join
 the cycle immediately, no relaunch.
 
 > Expired SSO tokens are detected offline at launch via the SSO cache freshness probe.
-> See [connections.md §3](Connections.md#3-auto-discovery-and-sso-cache-probe).
+> See [connections.md §3](Connections#3-auto-discovery-and-sso-cache-probe).
 > The boot chain skips expired or missing SSO profiles and marks them unreachable for the session.
 > A recovery toast surfaces them while the app mounts local panes instead of hanging. Run
 > `aws sso login --profile <name>` externally, then press `a` or choose
@@ -262,7 +262,7 @@ local) on the focused pane. For interactive editing, open **Settings** (`,`) →
 atomic (`tempfile` + `os.replace`) so the config can't end up
 half-written.
 
-See [`docs/connections.md` §4](Connections.md#4-switching-between-connections-at-runtime)
+See [`docs/connections.md` §4](Connections#4-switching-between-connections-at-runtime)
 for the full source-cycle semantics and the unreachable-skip behavior.
 
 ---
@@ -334,7 +334,7 @@ theme = "voidline"
 
 Theme names: `carbon` (default), `voidline`, `lattice`, `amber`,
 `solarized-light`, `github-light`, `one-light`, `nord`, `dracula`,
-`gruvbox-dark`. See [theming.md §1](Theming.md#1-built-in-themes) for
+`gruvbox-dark`. See [theming.md §1](Theming#1-built-in-themes) for
 the full per-theme palette breakdown.
 
 ### 2.3. Add a custom theme
@@ -352,7 +352,7 @@ cat src/aws_tui/ui/themes/carbon.tcss \
 Edit `midnight.tcss`, then select it with `t` or `:` then **Theme picker**.
 Including `operational-panes.tcss` retains the Glue and Athena borders and
 focus styling that built-in themes receive automatically. See
-[theming.md](Theming.md#32-full-custom-themes) for the full token table.
+[theming.md](Theming#32-full-custom-themes) for the full token table.
 
 ### 2.4. Tweak just one or two colors
 Drop `<config-dir>/theme.tcss` and override what you need; the
@@ -404,7 +404,7 @@ keybinding until you edit the config back.
 
 ### 3.2. See the active map
 The full list of action IDs lives in
-[`docs/keybindings.md`](Keybindings.md#3-action-ids) and is the same set
+[`docs/keybindings.md`](Keybindings#3-action-ids) and is the same set
 declared in `src/aws_tui/infra/keymap_store.py:DEFAULT_BINDINGS`. There
 is no `--print-bindings` CLI flag in v0.8; the launch path enters the
 TUI directly.
@@ -486,7 +486,7 @@ remote multipart uploads, or cancel active transfers. Active operation metadata
 remains protected until the transfer settles.
 
 For S3 uploads interrupted outside aws-tui's normal cancel path, the
-[1-day MPU abort lifecycle rule](Connections.md#6-recommended-1-day-mpu-abort-lifecycle-rule)
+[1-day MPU abort lifecycle rule](Connections#6-recommended-1-day-mpu-abort-lifecycle-rule)
 is the server-side backstop. Recovery does not clean up endpoint artifacts.
 
 ### 4.4. What gets dumped on a crash
@@ -964,8 +964,8 @@ recreating them from untouched editor text. **Disable and delete drafts** in
 Settings asks for confirmation, turns persistence off, and deletes owned records;
 **Retry draft cleanup** retries an unsuccessful cleanup. Draft contents are not
 collected by diagnostics. Demo mode does not save local SQL drafts. See
-[Configuration](Configuration-Reference.md#5-local-athena-sql-drafts) for schema, byte limits,
-and permissions, and [Athena](Amazon-Athena.md#6-local-sql-draft-recovery) for
+[Configuration](Configuration-Reference#5-local-athena-sql-drafts) for schema, byte limits,
+and permissions, and [Athena](Amazon-Athena#6-local-sql-draft-recovery) for
 fresh context validation and same-name credential-account limitations.
 
 ### 6.7. Inspect, copy, filter, and sort loaded result cells
@@ -1000,7 +1000,7 @@ transient controls and selection. Filtering a selected row out clears its
 selection; sorting and explicit paging preserve a surviving original cell.
 An open inspector is invalidated when its execution is retired. Help and the
 Athena palette show configured keys; customize the six `athena.*` actions in
-[Keybindings](Keybindings.md#110-amazon-athena).
+[Keybindings](Keybindings#110-amazon-athena).
 
 ## 7. Inspect and query Glue tables through Athena
 
@@ -1116,7 +1116,7 @@ complete metadata export tool.
 ### 7.4. Local row preview with DuckDB (Peek)
 
 The **Peek** tab previews rows of the selected Iceberg table by querying its S3 location directly with a local DuckDB engine. There is no Athena workgroup, query execution, or AWS query bill. It needs the optional `duckdb` extra
-(the [Git installation with the DuckDB extra](Installation.md#2-optional-extras)) and an AWS profile connection; it is not
+(the [Git installation with the DuckDB extra](Installation#2-optional-extras)) and an AWS profile connection; it is not
 available on `s3-compatible` connections.
 
 Without the extra installed, the tab is still present and selectable. Choosing it reports the missing engine and states the install command instead of disappearing silently.
@@ -1140,7 +1140,7 @@ After `aws sso login` in another terminal, press `↻` to query with refreshed c
 
 Queries run entirely on your machine. The engine reads S3 objects directly with whatever permissions your profile already grants on that bucket. It never touches Athena, a workgroup, or a query-result location. Thus, it incurs none of the costs or setup in §6 and §7.1.
 
-The one exception is setup, not querying. The first Peek query on a machine downloads DuckDB's `httpfs`, `aws`, and `iceberg` extensions from `extensions.duckdb.org`. It caches them under `~/.duckdb/`. On a host without egress to that domain, the first query fails until the cache is populated (see [Installation](Installation.md)). Forbidden, not-found, not-Iceberg, and expired-credential failures
+The one exception is setup, not querying. The first Peek query on a machine downloads DuckDB's `httpfs`, `aws`, and `iceberg` extensions from `extensions.duckdb.org`. It caches them under `~/.duckdb/`. On a host without egress to that domain, the first query fails until the cache is populated (see [Installation](Installation)). Forbidden, not-found, not-Iceberg, and expired-credential failures
 surface through the same placeholder styling as the six metadata tabs.
 
 ## 8. Diagnose local setup and source access

@@ -27,9 +27,9 @@ S3 file operations and EMR clone or cancel actions can modify resources.
 aws-tui supports Python 3.11, 3.12 and 3.13 on macOS, Linux and Windows.
 Install the development build from Git; no aws-tui package is published on PyPI.
 
-1. Follow [Installation](Installation.md) to install the application and launch the demo.
-2. Read [Connections](Connections.md) to select your AWS profile or configure an S3-compatible endpoint.
-3. Use [Keybindings](Keybindings.md) and the [Cookbook](Cookbook.md) for navigation and common workflows.
+1. Follow [Installation](Installation) to install the application and launch the demo.
+2. Read [Connections](Connections) to select your AWS profile or configure an S3-compatible endpoint.
+3. Use [Keybindings](Keybindings) and the [Cookbook](Cookbook) for navigation and common workflows.
 
 The demo sends no AWS requests, but its local pane uses real files.
 Local copy and delete operations affect your filesystem.
@@ -38,10 +38,10 @@ Local copy and delete operations affect your filesystem.
 
 | Task | Guide |
 | --- | --- |
-| Manage files, transfers and recovery | [S3 and local files](S3-and-Local-File-Manager.md) |
-| Inspect jobs, logs, cloning and cancellation | [EMR Serverless](EMR-Serverless.md) |
-| Inspect tables and Iceberg metadata | [AWS Glue](AWS-Glue-and-Iceberg-Metadata.md) |
-| Configure query context and inspect results | [Amazon Athena](Amazon-Athena.md) |
+| Manage files, transfers and recovery | [S3 and local files](S3-and-Local-File-Manager) |
+| Inspect jobs, logs, cloning and cancellation | [EMR Serverless](EMR-Serverless) |
+| Inspect tables and Iceberg metadata | [AWS Glue](AWS-Glue-and-Iceberg-Metadata) |
+| Configure query context and inspect results | [Amazon Athena](Amazon-Athena) |
 
 Glue, Athena and EMR require AWS connections. S3-compatible endpoints support
 the file manager only. Transfer recovery starts an explicit new copy;
@@ -49,9 +49,9 @@ automatic replay and multipart resume are unsupported.
 
 ## 4. Configuration and development
 
-Use [Configuration](Configuration-Reference.md) for settings and file locations,
-[Theming](Theming.md) for appearance, and [Platforms](Supported-Platforms.md) for terminal guidance.
+Use [Configuration](Configuration-Reference) for settings and file locations,
+[Theming](Theming) for appearance, and [Platforms](Supported-Platforms) for terminal guidance.
 
-For implementation and extension, read [Architecture](Architecture.md) and
-[Adding a service](Adding-a-New-Service.md). The [Contract ledger](Consumed-Contract-Ledger.md)
+For implementation and extension, read [Architecture](Architecture) and
+[Adding a service](Adding-a-New-Service). The [Contract ledger](Consumed-Contract-Ledger)
 records the external API and dependency contracts used by the project.

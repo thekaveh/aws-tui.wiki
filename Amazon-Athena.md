@@ -26,7 +26,7 @@ safe `EXPLAIN`. DDL, DML, unload, call, transaction, analysis, and multiple
 statements fail closed before `StartQueryExecution`.
 
 The complete grammar and examples are maintained in the
-[Cookbook](Cookbook.md#63-exact-read-only-sql-grammar). IAM, Lake
+[Cookbook](Cookbook#63-exact-read-only-sql-grammar). IAM, Lake
 Formation, workgroup, S3, bucket, and KMS policy remain the authorization
 boundary after local validation.
 
@@ -91,7 +91,7 @@ confirmed saved.
 
 Read the full fixed error or context explanation in Execution
 detail; edit again to retry a failed save. **No saved draft** means no current
-saved SQL. See [Configuration](Configuration-Reference.md#5-local-athena-sql-drafts)
+saved SQL. See [Configuration](Configuration-Reference#5-local-athena-sql-drafts)
 for the plaintext storage location, retention, and deletion behavior.
 
 Tab to **Drafts** and press Enter to open the local manager. Its scrollable list
@@ -116,7 +116,7 @@ The five persisted context fields cannot attest same-name AWS credential-account
 changes across restarts. Verify the account behind the selected profile before
 running recovered SQL. Completed autosaves can be recovered after an abrupt
 exit; pending or failed edits are not guaranteed to be recoverable. Follow the
-[keyboard recovery recipe](Cookbook.md#66-save-and-recover-local-sql-drafts)
+[keyboard recovery recipe](Cookbook#66-save-and-recover-local-sql-drafts)
 for restart and shutdown details.
 
 ## 7. Inspect and control loaded results

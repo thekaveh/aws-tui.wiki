@@ -13,7 +13,7 @@ resolver order. The opposite pane and its selection remain unchanged.
 
 `Tab` and `Shift+Tab` move between the left pane, right pane, and service rail.
 `Enter` descends into the selected directory, bucket, or prefix;
-`Backspace` ascends one level. See [Keybindings](Keybindings.md) for the
+`Backspace` ascends one level. See [Keybindings](Keybindings) for the
 complete active map.
 
 After repairing an expired or missing credential outside aws-tui, press `a`
@@ -56,7 +56,7 @@ summaries.
 
 Interrupted outcomes stay unknown; explicit copy retries recheck
 original connections and endpoints and ask for a fresh conflict choice. Clear
-history removes validated metadata only, preserving files and active transfers. See the [recovery recipe](Cookbook.md#4-inspect-transfer-history-and-recovery-after-a-restart)
+history removes validated metadata only, preserving files and active transfers. See the [recovery recipe](Cookbook#4-inspect-transfer-history-and-recovery-after-a-restart)
 for retry refusals and uncertain publication. Move, rename, and new-folder commands remain deferred.
 
 Local streaming reads accept regular files only. Named pipes and other special
@@ -82,7 +82,7 @@ directly.
 The source resolver supplies exact connection identity, region, endpoint,
 addressing style, and credential references. The S3 provider uses the
 aioboto3/botocore public client contract recorded in the
-[Consumed Contract Ledger](Consumed-Contract-Ledger.md).
+[Consumed Contract Ledger](Consumed-Contract-Ledger).
 
 ## 4. Safety and limits
 
@@ -93,14 +93,14 @@ aioboto3/botocore public client contract recorded in the
   safety budget is exceeded.
 - One copy or move batch is limited to 1,000 selected entries. The limit is
   checked before durable transfer journals are created.
-- Quick Look keeps a raw prefix of at most 64 KiB. Structured previews can read bounded additional ranges, including Parquet footer and sample data. They share a 32-request, 8 MiB budget; see [Quick Look](Cookbook.md#9-preview-files-with-quick-look).
+- Quick Look keeps a raw prefix of at most 64 KiB. Structured previews can read bounded additional ranges, including Parquet footer and sample data. They share a 32-request, 8 MiB budget; see [Quick Look](Cookbook#9-preview-files-with-quick-look).
 - Transfer journals are diagnostics, not automatic replay instructions.
 - The application never infers a destructive operation from navigation or
   selection alone.
 
 Connection examples and provider configuration guidance are in
-[Connections](Connections.md). Transfer recovery and local S3Mock recipes are in
-the [Cookbook](Cookbook.md).
+[Connections](Connections). Transfer recovery and local S3Mock recipes are in
+the [Cookbook](Cookbook).
 
 ## 5. Verification and demo
 
@@ -119,7 +119,7 @@ retained marks. Finding a hidden entry clears the filter on selection.
 
 Choose
 **Sort loaded entries** in the command palette for six name, size, or modification
-time orders. See [keybindings](Keybindings.md#6-loaded-listing-controls) for
+time orders. See [keybindings](Keybindings#6-loaded-listing-controls) for
 counts, missing metadata, reset rules, and selection semantics.
 
 ## 7. Current-object properties
