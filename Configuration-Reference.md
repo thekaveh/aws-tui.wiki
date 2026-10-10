@@ -14,6 +14,7 @@ preserved when present.
 | Path | Contents |
 |---|---|
 | `<config-dir>/config.toml` | Connections + defaults + keybindings |
+| `<config-dir>/athena-drafts/<id>.json` | Opt-in local Athena SQL drafts |
 | `<config-dir>/theme.tcss` | Optional `.tcss` overlay over the active theme |
 | `<config-dir>/themes/<name>.tcss` | Optional full custom themes |
 | `<cache-dir>/log/aws-tui.log` | JSON-lines log (rotated 5 MiB × 5) |
@@ -36,8 +37,9 @@ preserved when present.
 | `AWS_TUI_TRANSFER_LINGER` | `3.0` | Seconds a finished transfer's row stays visible in the transfers overlay before it fades. Test-only knob — short values make `pytest` runs faster. |
 | `TEXTUAL_SMOOTH_SCROLL` | `0` — aws-tui sets it at launch unless you already have | Textual's switch for the in-band window-resize protocol (DEC private mode 2048). aws-tui defaults it off so the `SIGWINCH` resize fallback stays live. The cost is that scrollbar drags animate instead of tracking the pointer and mouse coordinates stay whole cells — both already true on Terminal.app and iTerm2. Set it to `1` for Textual's own default. See [Window resize](Supported-Platforms.md#31-window-resize). |
 
-aws-tui does not launch AWS CLI SSO setup; run `aws sso login --profile
-<name>` in a terminal when prompted. The app does not read `$PAGER` or
+aws-tui does not launch AWS CLI SSO setup or write credentials. Run `aws sso
+login --profile <name>` in a terminal when prompted, then press `a` to retry
+the active source without relaunching. The app does not read `$PAGER` or
 `$EDITOR` in v0.8.x. The Quick Look full-file `$PAGER` shell-out is spec'd
 but not yet wired (see the
 `Deferred / v0.9 roadmap` block in the `[0.8.0]` section of
@@ -48,3 +50,54 @@ but not yet wired (see the
 aws-tui is English-only in v0.8.x. User-facing strings are intentionally
 hardcoded until a localization pass introduces translation bundles and
 locale-aware formatting.
+
+## 4. Transfer history and keybindings
+
+Transfer summaries and current-schema interrupted journals live under the
+application cache directory. Retention defaults to the newest 100 summaries;
+there is no configuration setting for transfer resume or automatic retry.
+**Clear history** removes validated owned metadata only and preserves active
+operations and source/destination files. See [Cookbook](Cookbook.md#4-inspect-transfer-history-and-recovery-after-a-restart).
+
+The global `app.transfer_history` action defaults to `Ctrl+T`. Remap it through
+`[keybindings]` as with other actions, or set it to `[]` to disable its shortcut.
+An existing custom binding using `Ctrl+T` must be moved or the history action
+remapped to avoid a new collision. See [Keybindings](Keybindings.md#7-transfer-history-binding-migration).
+
+## 5. Local Athena SQL drafts
+
+Local SQL drafts default to off. Enable **Athena SQL drafts** in Settings or
+add this setting to `config.toml`:
+
+```toml
+[athena]
+sql_drafts = true
+```
+
+A missing or false setting creates no draft directory and performs no draft
+reads or writes. Demo mode disables local SQL drafts. Settings shows the actual
+draft directory and whether persistence is enabled.
+
+Drafts retain the latest SQL for each complete query context on this device.
+Schema version `1` stores only SQL, UTC creation/update timestamps, a stable
+identifier, and connection name, region, workgroup, catalog, and database.
+Results, execution state, credentials, and navigation state are not retained.
+SQL is stored as plaintext. The directory uses private `0700` permissions and
+record files use `0600` where POSIX permissions are supported; these are not
+encryption. Unsupported filesystems may not enforce those permissions.
+
+Retention allows at most `50` owned record files and `8_388_608` bytes (8 MiB)
+across them, with at most `262_144` SQL UTF-8 bytes and `278_528` bytes per
+record. Edits use a fixed `0.500` second debounce. These limits are not
+preferences.
+
+In Athena's **Drafts** manager, **Delete** removes the selected local record and
+**Clear all** removes owned records. Settings **Disable and delete drafts** asks
+for confirmation, turns persistence off, and deletes owned records. If cleanup
+fails, **Retry draft cleanup** retries deletion while the setting stays off. Deleting or clearing does not recreate a draft from untouched editor text;
+edit again to save a new revision.
+
+Draft contents are not collected by
+`doctor` or support diagnostics. See [Athena](Amazon-Athena.md#6-local-sql-draft-recovery)
+for recovery and [Cookbook](Cookbook.md#66-save-and-recover-local-sql-drafts)
+for the keyboard procedure and shutdown limits.

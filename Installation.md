@@ -6,8 +6,9 @@ from its Git repository.
 
 ## 1. Isolated application install
 
-Use either `pipx` or `uv tool` so aws-tui and its dependencies remain isolated
-from system Python packages:
+Install `pipx` or `uv` first, with a supported Python version available.
+Git must be installed and available on `PATH` for the repository URLs below.
+Use either tool to keep aws-tui isolated from system Python packages:
 
 ```bash
 pipx install git+https://github.com/thekaveh/aws-tui.git
@@ -25,9 +26,8 @@ aws-tui --version
 
 ## 2. Optional extras
 
-`pip install aws-tui` installs everything the application needs. One feature
-ships as an extra because its wheel is large relative to the rest of the
-install:
+The Git installation includes the application's required dependencies. The optional
+DuckDB extra adds the larger engine needed for one feature:
 
 | Extra | Installs | Enables |
 | --- | --- | --- |
@@ -47,9 +47,8 @@ engine and the install command rather than disappearing.
 The first Peek query on a machine downloads DuckDB's `httpfs`, `aws`, and
 `iceberg` extensions from `extensions.duckdb.org` and caches them under
 `~/.duckdb/`. Queries after that need no connection beyond S3 itself. On a
-host without egress to that domain the first query fails; pre-populating the
-cache on a connected machine, or installing the extensions into the same
-DuckDB version yourself, avoids it.
+host without egress to that domain the first query fails.
+Populate the cache on a connected machine, or install the extensions for the same DuckDB version.
 
 ## 3. Development install
 
@@ -67,16 +66,16 @@ endpoints.
 
 ## 4. Demo mode
 
-Launch the complete interface against deterministic in-memory providers when
-AWS credentials are unavailable:
+Demo mode sends no AWS requests and does not write aws-tui configuration.
+Its local pane uses your real filesystem; local copy and delete affect real files.
+
+Launch the interface with synthetic AWS resources:
 
 ```bash
 aws-tui --demo
 ```
 
-Demo mode does not write the user's aws-tui configuration and does not issue
-AWS requests. Its local filesystem pane still points at the real local
-filesystem.
+A **DEMO MODE** indicator identifies the session.
 
 ## 5. Release channels
 

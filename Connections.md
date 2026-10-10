@@ -1,7 +1,7 @@
 # Connections
 
-> Mirror of spec §7.1–7.3 and §7.6. See also the
-> [cookbook](Cookbook.md) for the "connect to local S3Mock" walkthrough.
+Use connections to select an AWS profile or an S3-compatible endpoint.
+See the [cookbook](Cookbook.md) for a local S3Mock setup example.
 
 A **Connection** is the unit aws-tui authenticates as. Two kinds:
 
@@ -13,8 +13,9 @@ A **Connection** is the unit aws-tui authenticates as. Two kinds:
 
 ![aws-tui deployment boundaries showing the local process, platform config and keychain, multiple profile-scoped AWS accounts and regions, and optional S3-compatible endpoints.](img/deployment.png)
 
-Each connection is a separate credential and endpoint boundary; nothing is
-shared between them at runtime.
+Each connection has its own session and endpoint routing. Hand-edited entries
+can share a keychain credential reference. Settings protects those shared
+references when credentials change.
 
 ## 1. Config Schema
 ```toml
@@ -46,9 +47,10 @@ theme = "carbon"
 Connection fields such as `profile`, `region`, `endpoint_url`,
 `credentials`, `access_key_id`, `secret_access_key`, and `session_token`
 must be TOML strings when present. `force_path_style` and `verify_tls`
-must be TOML booleans (`true` / `false`), not quoted strings.
-`endpoint_url` must be an HTTP(S) endpoint. URL paths are preserved, but
-do not include URL username/password, query strings, or fragments. The UI
+must be TOML booleans (`true` / `false`), not quoted strings. `endpoint_url` must be an HTTP(S) endpoint. URL paths are preserved, but
+do not include URL username/password, query strings, or fragments.
+
+The UI
 and config loader apply the same validation, so an invalid hand-edited entry
 fails with a configuration error before a client is created. Every
 S3-compatible entry requires one of the credential specifications below;
@@ -69,18 +71,22 @@ Recommended order of preference: `keychain` ▸ `env` ▸ `aws-profile`
 and persists only a `keychain:` reference in `config.toml`. Initial saves use
 `keychain:aws-tui:connections/<url-escaped-name>`. The `<url-escaped-name>`
 uses URL escaping for the connection name, so names containing `/`, `:`, or
-spaces cannot collide. Atomic credential updates alternate between
+spaces cannot collide.
+
+Atomic credential updates alternate between
 `keychain:aws-tui:connection-revisions/<url-escaped-name>/0` and
 `keychain:aws-tui:connection-revisions/<url-escaped-name>/1`, switch the
-config to the newly written revision, and then remove the superseded service.
-The two-slot scheme keeps rollback-safe committed generations without
-accumulating keychain entries.
-Hand-authored legacy `keychain:<service>` references and `static` entries remain
+config to the newly written revision, and then remove the superseded service. The two-slot scheme keeps rollback-safe committed generations without
+accumulating keychain entries. Hand-authored legacy `keychain:<service>` references and `static` entries remain
 readable; editing a static entry through Settings migrates it to keychain-backed
-storage. No first-run credential form is currently shipped.
+storage.
+
+Connection setup uses the same validated form and persistence owner as
+Settings; **Save and open** also explicitly selects the saved connection.
 
 ## 3. Auto-Discovery and SSO Cache Probe
-`ConnectionResolver.list()` unions on **every launch**:
+`ConnectionResolver.list()` reads current local sources whenever called. Launch
+and **Retry discovery** use those sources:
 
 1. `[connections.*]` entries in `<config-dir>/config.toml`
 2. AWS profiles in `~/.aws/config` and `~/.aws/credentials` —
@@ -97,16 +103,25 @@ path. Startup selection follows `[defaults].connection`,
 order. That order is every explicit `[connections.*]` entry — s3-compatible
 entries included — followed by auto-discovered AWS profiles, so an explicit
 connection wins the fallback over any profile.
+
+If access differs from your shell, compare the selected connection, profile
+and region. A known `[defaults].connection` wins over both environment profile
+variables; changing those variables alone cannot override it.
+
+Use `aws-tui --profile NAME` to select an existing AWS profile explicitly.
+Use `aws-tui --connection NAME` to select an exact configured connection.
+These flags are mutually exclusive and override ordinary default selection.
+See [launch selectors](Cookbook.md#18-open-a-source-service-or-directory-from-the-cli)
+for session overrides and failure behavior.
+
 For AWS connections, region resolution follows the explicit connection
 region, the selected profile's configured region, `AWS_DEFAULT_REGION`, then
 `us-east-1`. This matches the botocore profile and region environment
 contracts consumed by the pinned SDK.
 
-> The dedicated command-palette path
-> (`: connection materialize <name>`) for promoting an
-> auto-discovered AWS profile into a real `[connections.*]` block is
-> spec'd but deferred to v0.9 — the palette doesn't register
-> connection-management entries in v0.8.x. To materialize today, add
+> The dedicated command-palette path (`: connection materialize <name>`) is spec'd but deferred to v0.9.
+> It would promote an auto-discovered AWS profile into a real `[connections.*]` block.
+> The palette doesn't register connection-management entries in v0.8.x. To materialize today, add
 > the `[connections.<name>]` block to `<config-dir>/config.toml`
 > by hand (the schema is shown in [§1](#1-config-schema)).
 
@@ -127,13 +142,38 @@ SSO-backed profiles use local AWS config and SSO cache reads only; no AWS
 network call. Non-SSO profiles return `connected` from the offline probe and
 are validated by the live boto path.
 
+### 3.1. Recovering credentials without relaunching
+
+Repair credentials outside the application, then press **`a`** or choose
+**Retry active source credentials** from the command palette. For an expired
+SSO session, run `aws sso login --profile <name>`. For missing non-SSO
+credentials, repair the shared credentials, `credential_process`, environment,
+or role source and verify it with `aws sts get-caller-identity --profile
+<name>`. aws-tui never runs the AWS CLI or writes credentials.
+
+The retry is pinned to the active connection's name, kind, region, profile,
+endpoint, and routing options. Credential values may rotate, but a profile or
+endpoint change is rejected so the retry cannot silently switch accounts or
+servers. It refreshes only the active read surface and never repeats a query,
+job submission, transfer, or other mutation.
+
+The existing service, content,
+path, and selection remain in place when recovery fails or becomes stale. Fixed guidance distinguishes expired SSO, missing credentials, access denied,
+and network failures without exposing provider error text or credential
+material.
+
+Settings refuses a credential update if its target keychain service is referenced
+by another connection. Give the connection an unshared credential reference before
+saving new credentials. This also applies when recreating a deleted connection
+whose keychain service remains shared.
+
 ## 4. Switching between connections at runtime
 
 Every connection the resolver returns — AWS profiles, manually-configured
 `s3-compatible` entries, and auto-discovered AWS profiles alike — joins
-a single in-app source-cycle on the focused pane. The ring is `local` followed
-by the resolver's order: explicit `[connections.*]` entries first, in config-file order and regardless of kind, then auto-discovered AWS profiles
-from `~/.aws/config` and `~/.aws/credentials`. An explicit entry whose name
+a single in-app source-cycle on the focused pane. The ring starts with `local`, followed by explicit `[connections.*]` entries in config-file order and regardless of kind. Auto-discovered AWS profiles from `~/.aws/config` and `~/.aws/credentials` follow.
+
+An explicit entry whose name
 matches a discovered profile shadows it, so each name appears once. Press
 **`Shift+S`** (or `S`) on a pane to step through it:
 
@@ -168,10 +208,7 @@ Why this is useful day-to-day:
   budget across the ordered connection list. Connections that do not fit in
   that launch budget remain available for explicit selection after the local
   fallback mounts.
-- **Cross-account / cross-vendor transfers** — put one account on the
-  left pane, a different account on the right pane (each pane cycles
-  independently), then `c` (copy) streams between them via
-  `CrossFsCopy` — no intermediate local hop required. The
+- **Cross-account / cross-vendor transfers** — put one account on the left pane and a different account on the right pane. Each pane cycles independently. Then press `c` (copy) to stream between them via `CrossFsCopy`, with no intermediate local hop. The
   `CrossFsMove` engine exists, but `m` move UI wiring is deferred to
   v0.9.
 
@@ -183,33 +220,26 @@ through the standard `~/.aws/` tooling.
 
 `Shift+S` filters out connections that have been observed unreachable
 during the session in S3 panes (e.g. a stopped MinIO container). A
-one-line info toast names what was skipped on the first press. Selecting
-S3 from the nav after a local-only fallback retries the initial connection
-and clears that connection's unreachable mark; pressing `r` on an
-unreachable pane and recovering it also clears the mark.
+one-line info toast names what was skipped on the first press. Selecting S3 from the nav after a local-only fallback retries the initial connection and clears that connection's unreachable mark. Pressing `r` on an unreachable pane and recovering it also clears the mark.
 
 ### 4.1. Source scopes and service identity
 
-aws-tui has two source scopes. S3 keeps an independent source in each file
-pane, so the left and right panes can intentionally point at different
-connections or local storage; each pane selects its own source. EMR, Glue,
+aws-tui has two source scopes. S3 keeps an independent source in each file pane. The left and right panes can intentionally point at different connections or local storage. Each pane selects its own source. EMR, Glue,
 and Athena use a bordered picker to select an exact source, while `Shift+S`
-cycles the single-context service through resolver order. Single-context AWS
+cycles the single-context service through resolver order.
+
+Single-context AWS
 services use the one active AWS connection owned by `RootVM`; selecting a
-source rebuilds that service under the chosen profile and region.
-Single-context AWS services, including EMR Serverless and Glue,
+source rebuilds that service under the chosen profile and region. Single-context AWS services, including EMR Serverless and Glue,
 intentionally do not consult or mutate the S3 pane reachability set. Athena
 follows the same rule.
+
 Authentication and service API failures remain visible in the mounted service
 instead of filtering or removing the connection from that source ring.
 
 The bordered EMR, Glue, and Athena picker displays an exact selectable source
 as `connection-name · profile · region`, omitting `profile` when it matches
-the connection name. EMR
-application selection plus Glue and Athena view/resource selections
-are scoped to service, connection name, and region, so switching back may
-restore a still-valid identifier without crossing account or regional
-boundaries. Use **`Shift+A`** to cycle EMR applications;
+the connection name. EMR application selection plus Glue and Athena view/resource selections are scoped to service, connection name, and region. Switching back may restore a still-valid identifier without crossing account or regional boundaries. Use **`Shift+A`** to cycle EMR applications;
 **`Shift+S`** always switches the service source.
 
 Resolver order remains explicit `[connections.*]` entries first, followed by
@@ -217,16 +247,14 @@ auto-discovered AWS profiles whose names do not collide. Source cycling follows
 that resolver order without alphabetical resorting. A Glue table's S3,
 Athena, or Iceberg handoff is stricter: its `TableRef` preserves catalog,
 database, table, connection name and region. The app resolves that exact
-`connection_name` and requires the resolved region to match. If that named
-connection is gone or its region changed, aws-tui shows an advisory and stays
-on the current service; it never picks the next profile as a substitute.
+`connection_name` and requires the resolved region to match.
 
-Athena is AWS-only: it never participates in an S3-compatible source ring.
-Its workgroup, catalog, database, history row, and saved-query selections are
-scoped to the active connection name and region. Switching source cancels
-local loaders and result fetches, requests cancellation for any app-owned
-active Athena query, awaits the page shutdown, and only then disposes the old
-Athena page and mounts a fresh page. No old-profile rows are retained while
+If that named connection is gone or its region changed, aws-tui shows an advisory and stays on the current service. It never picks the next profile as a substitute.
+
+Athena is AWS-only: it never participates in an S3-compatible source ring. Its workgroup, catalog, database, history row, and saved-query selections are
+scoped to the active connection name and region. Switching source cancels local loaders and result fetches and requests cancellation for any app-owned active Athena query. It awaits page shutdown before disposing the old Athena page and mounting a fresh page.
+
+No old-profile rows are retained while
 the new source loads. Resolver order is
 unchanged: explicit `[connections.*]` entries first, then non-colliding
 auto-discovered AWS profiles, and `Shift+S` follows that order.
@@ -240,42 +268,35 @@ artifacts never cross a connection/region scope. `demo-dev`, `demo-prod`, and
 `demo-shared` intentionally contain disjoint Iceberg datasets to exercise this
 isolation.
 
-An access failure from a service API, such as EMR Serverless, Glue, or Athena
-`AccessDenied`, is
-service-scoped: it remains visible in that service page and does not mark the
-connection unreachable or remove it from the source cycle. A connection is
+An access failure from a service API, such as EMR Serverless, Glue, or Athena `AccessDenied`, is service-scoped. It remains visible in that service page. It does not mark the connection unreachable or remove it from the source cycle. A connection is
 only marked unreachable by connection-level S3 pane failures.
 
 ## 5. Provider Configuration Patterns
 aws-tui enforces only the connection fields it passes to botocore: an HTTP(S)
 endpoint, region, addressing style, TLS verification choice, and credential
-source. Use the storage provider's current documentation to choose the exact
-endpoint and region and to determine whether path-style addressing is
-required. Set `verify_tls = false` only for a controlled development endpoint
-whose certificate cannot be verified; aws-tui shows a warning when that
-setting is active.
+source. Use the storage provider's current documentation to choose the exact endpoint and region. Also determine whether path-style addressing is required. Set `verify_tls = false` only for a controlled development endpoint whose certificate cannot be verified. aws-tui shows a warning when that setting is active.
 
 ## 6. Recommended 1-Day MPU Abort Lifecycle Rule
 Set a 1-day lifecycle rule to abort incomplete multipart uploads on
 every bucket you write to from aws-tui (or any other tool). aws-tui uses
 explicit multipart upload for non-empty S3 writes and aborts it on cancellation
-or failure. A process termination or network failure can still interrupt
-cleanup before the abort reaches S3, and multipart upload IDs are not persisted
-for startup recovery, so the lifecycle rule remains the server-side backstop.
+or failure. A process termination or network failure can interrupt cleanup
+before the abort reaches S3. Multipart upload IDs are not persisted for startup
+recovery. The lifecycle rule provides the server-side backstop.
 
-`put-bucket-lifecycle-configuration` replaces the bucket's entire lifecycle configuration with the document you send. Never apply a single-rule file to a bucket that already has rules: fetch the current rules, add this one, review the merged result, then put the merged document.
+`put-bucket-lifecycle-configuration` replaces the bucket's entire lifecycle configuration with the document you send. Never apply a single-rule file to a bucket that already has rules. Fetch the
+current rules and add this one. Review the merged result. Then put the merged document.
 
 ```bash
 # 1. Fetch the current rules. Only a bucket with no lifecycle configuration
 #    (NoSuchLifecycleConfiguration) may start from an empty rule list; any
 #    other failure aborts so an auth or network error cannot masquerade as
 #    "no rules" and wipe the bucket's policies in step 3. Run these steps as
-#    a script; `false` stops a script, an interactive shell just prints the
-#    error.
+#    a script. `exit 1` stops execution on other failures.
 if ! aws s3api get-bucket-lifecycle-configuration --bucket <name> \
         > current-lifecycle.json 2> get-lifecycle.err; then
     grep -q NoSuchLifecycleConfiguration get-lifecycle.err \
-        || { cat get-lifecycle.err; false; }
+        || { cat get-lifecycle.err; exit 1; }
     echo '{"Rules": []}' > current-lifecycle.json
 fi
 
@@ -287,7 +308,7 @@ jq '.Rules |= (map(select(.ID != "abort-incomplete-mpu")) + [{
       "Status": "Enabled",
       "Filter": {},
       "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 1 }
-    }])' current-lifecycle.json > merged-lifecycle.json
+    }])' current-lifecycle.json > merged-lifecycle.json || exit 1
 
 # 3. Review merged-lifecycle.json, then apply the merged document.
 aws s3api put-bucket-lifecycle-configuration \
@@ -310,17 +331,50 @@ For a bucket with no existing rules the merged document is exactly:
 ```
 
 ## 7. First-run flow
-If `ConfigStore.load()` returns no `[connections.*]` and
-`~/.aws/{config,credentials}` is also empty, v0.8.x opens the main
-screen with a local-only placeholder. No first-run modal is currently
-shipped. Use `aws configure sso` / `aws sso login` for AWS profiles, or
-open Settings with `,` to add an S3-compatible endpoint.
+When no connection resolves, the main screen shows **Connection setup** with
+three separately focusable actions:
 
-## 8. Interrupted-transfer diagnostic journal
+1. **Add S3-compatible connection** opens the existing Settings form. Validation
+   keeps **Save and open** disabled until the required fields are valid. Saving
+   stores credentials in the OS keychain, persists a `keychain:` reference in the
+   application config, and opens S3 without restarting.
+2. **AWS profile setup** displays instructions for `aws configure` or
+   `aws configure sso`. Run those commands and any required `aws sso login`
+   outside aws-tui, then return to the app.
+3. **Retry discovery** refreshes local connection metadata and the navigation
+   rail. It does not probe credentials or start provider requests. Select a
+   listed connection to probe and open it.
+
+The rail displays the literal origin of each row: `config`, `auto-aws-profile`,
+or `demo`. **Connection setup** in the rail returns from Settings to setup. Invalid configuration, no connections, and failed credential probes display
+separate recovery instructions. Fix configuration outside the app and retry;
+refresh failed credentials outside the app and select the row again.
+
+If discovery cannot read credentials from the keychain, setup remains usable
+and shows guidance to check keychain access and application configuration,
+then **Retry discovery**. Retry after repairing access does not open a source.
+
+AWS config and credentials files are read-only throughout this flow. Cancel
+closes an unsubmitted form and preserves the exact application-config bytes or
+its absence. While a save is pending, editing, Save, and Cancel are disabled. Navigating away does not undo a committed save; its completion does not
+supersede the newly selected screen.
+
+While the app remains open, a save that
+finishes after navigation reports success or failure in a notice without
+moving focus. After a successful save, reopen Settings to refresh its rows,
+or choose **Connection setup** to select the saved connection.
+
+The setup actions, form, and rail choices are reachable by keyboard at 120×40. Tab and Shift+Tab move focus, Enter activates the focused control, and Esc cancels an unsubmitted form.
+
+## 8. Transfer history and interrupted journals
 aws-tui writes a durable JSONL `begin` record under
 `<cache-dir>/transfers/<id>.jsonl` while each transfer is active. Terminal
-transfers are removed promptly, so files left after a process crash identify
-interrupted work. Startup scanning, automatic replay, and persisted multipart
-upload IDs remain deferred; see the
-[cookbook](Cookbook.md#4-diagnose-an-interrupted-transfer-after-a-crash) for
+operations save a durable history summary before removing their active journal.
+Startup scans current-schema interrupted journals in a background worker and shows their outcomes as unknown in Recovery. Legacy diagnostic streams are excluded from History and Recovery. Automatic replay and multipart resume,
+including persisted upload IDs, remain unsupported; see the
+[cookbook](Cookbook.md#4-inspect-transfer-history-and-recovery-after-a-restart) for
 inspection and cleanup.
+
+Recovery does not replace a service while an Athena query or EMR cancellation is active.
+Edits and selection changes made during its verification read invalidate the candidate.
+Retry after the operation finishes or the selected read target settles.
