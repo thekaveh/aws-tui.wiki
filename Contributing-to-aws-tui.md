@@ -126,11 +126,11 @@ The following consecutive main promotions had all three Windows Python jobs pass
 
 | Promotion | Main CI run | Windows 3.11 / 3.12 / 3.13 |
 | --- | --- | --- |
-| #304 | 36764453874 | pass / pass / pass |
-| #310 | 36807953838 | pass / pass / pass |
-| #315 | 37036579717 | pass / pass / pass |
+| \#304 | 36764453874 | pass / pass / pass |
+| \#310 | 36807953838 | pass / pass / pass |
+| \#315 | 37036579717 | pass / pass / pass |
 
-The final PR-head push and pull-request runs also passed on attempt 1. These historical results do not establish current Windows or Linux verification or permanent reliability. See #283 for the diagnosis and decision record.
+The final PR-head push and pull-request runs also passed on attempt 1. These historical results do not establish current Windows or Linux verification or permanent reliability. See \#283 for the diagnosis and decision record.
 
 ## 6. Code of conduct
 

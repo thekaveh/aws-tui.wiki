@@ -159,7 +159,7 @@ pages.
 
 Source/context changes, execution replacement or reload, and page
 shutdown reset selection, filter, and sort and invalidate an open inspector. These settings are transient. Full-execution export is separate scope in
-#254.
+\#254.
 
 These six actions can be remapped in `[keybindings]`; Help and the Athena
 command palette display their actual configured keys. They apply to the

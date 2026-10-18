@@ -992,7 +992,7 @@ fresh context validation and same-name credential-account limitations.
    limit` means the 10,000-row ceiling prevented further loading. These controls
    neither rerun SQL nor perform server-side operations or full-result export.
    Full-execution export is tracked separately in
-   #254.
+   \#254.
 
 Changing source/context or replacing/reloading the execution clears these
 transient controls and selection. Filtering a selected row out clears its
