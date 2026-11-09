@@ -4,6 +4,11 @@ Thanks for your interest. aws-tui is pre-release; the API and config schema may 
 
 ## 1. Quickstart
 
+Install uv 0.13.4 or newer before running checkout commands. The project and
+shell entry points reject older versions. This minimum includes the emSign CA
+trust-bundle fix; if you use pip separately, use pip 26.2.2 or newer as well.
+The locked development environment includes patched pip.
+
 ```bash
 git clone https://github.com/thekaveh/aws-tui.git
 cd aws-tui
@@ -114,23 +119,25 @@ Scopes follow the layer names (`infra`, `domain`, `vm`, `services`, `ui`, `app`,
 - New services go under `src/aws_tui/services/<name>/` and register in `src/aws_tui/composition.py`. See [docs/adding-a-service.md](Adding-a-New-Service).
 - Adding an AWS API call? Run integration tests against `moto`. For S3-compatible quirks, add a note in [docs/connections.md](Connections).
 
-### 5.1. Windows unit reliability
+<a id="51-windows-unit-reliability" name="51-windows-unit-reliability"></a>
 
-The unit workflow retains its manual OS/Python matrix: `macos-14`, `ubuntu-24.04`, and `windows-latest`, each on Python 3.11, 3.12, and 3.13. It uses `fail-fast: false` and sets no explicit `strategy.max-parallel` cap; actual capacity depends on runner availability. No capacity measurement supports a speculative change.
+### 5.1. Platform evidence and UI waits
 
-The `PermissionError` in #284 came from the test predicate racing atomic TOML replacement; #284 fixed that Settings polling/read race. The retained Windows Peek failure reached `the first preview scan finished` after the selected table's detail and preview availability waits passed. The old click had no rendered-geometry readiness check. #282 adds display, positive-geometry, and hit-test waits, asserts click delivery, and covers deferred projection with a controlled Pilot regression.
+Record the tested revision, OS, Python version, terminal, commands and results
+for affected platforms. Mark unavailable native Windows or Linux checks as
+unexecuted and state the missing environment. Source review, mocked platform
+branches and local proxy environments are separate evidence; none establishes a native pass.
+Keep required platform coverage open until the corresponding checks run.
 
-Historical click geometry and interleaving were not logged, so the exact cause of that occurrence is not established.
+Use bounded waits for observable state rather than fixed sleeps.
+A state predicate does not establish rendered geometry or focus.
+For coordinate clicks, wait for display, positive geometry and a valid hit target;
+assert that Pilot delivered the click. When polling persisted configuration,
+retry transient atomic-replacement read failures without treating them as empty configuration.
+Keep diagnostics specific to the awaited condition.
 
-The following consecutive main promotions had all three Windows Python jobs pass on attempt 1:
-
-| Promotion | Main CI run | Windows 3.11 / 3.12 / 3.13 |
-| --- | --- | --- |
-| \#304 | 36764453874 | pass / pass / pass |
-| \#310 | 36807953838 | pass / pass / pass |
-| \#315 | 37036579717 | pass / pass / pass |
-
-The final PR-head push and pull-request runs also passed on attempt 1. These historical results do not establish current Windows or Linux verification or permanent reliability. See \#283 for the diagnosis and decision record.
+The dated Windows investigation
+is optional maintainer history. It is not a prerequisite for current contributor tasks.
 
 ## 6. Code of conduct
 

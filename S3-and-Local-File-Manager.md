@@ -24,93 +24,9 @@ same source, both staged reads must succeed before either pane changes. A
 failure, cancellation, or source change leaves paths, entries, selections,
 and the opposite local pane untouched.
 
-## 2. File operations
+<a id="6-loaded-listing-controls" name="6-loaded-listing-controls"></a>
 
-`c` copies the selected row or marked rows to the opposite pane through the
-streaming `CrossFsCopy` engine. Copying a **directory** works only when the destination is the local pane. `CrossFsCopy` publishes a directory transactionally, which `LocalFS` supports and `S3FS` does not. Thus, a folder-to-S3 copy is rejected before any bytes move. Copy the files
-themselves, or use the AWS CLI, to upload a tree.
-
-`d` deletes the selected
-rows. Both operations
-require confirmation, reject a parent-link row, and publish progress through
-the Transfers overlay. Persistent marks, range extension, and modifier-click
-selection let one operation address multiple entries.
-
-`p` copies the full path of the entry under the cursor; `P` copies the
-pane's current directory path. Both are also command-palette entries
-(**Copy cursor entry path**, **Copy pane path**), listed only while the
-file manager is the active service. The pane's top border is a click target for the same copy. A truncated name or path is revealed in full rather than silently clipped.
-
-The confirmation names the channel that actually took the text. Where a
-clipboard helper is available (`pbcopy`, `clip`, `wl-copy`, `xclip`,
-`xsel`) the toast confirms the copy.
-
-Where there is none — an ssh session, a container, a stripped-down host — the only write is the terminal's own OSC 52 escape. No terminal acknowledges it. Some terminals discard it (macOS Terminal.app always, iTerm2 unless enabled). The toast says so rather than claiming a copy that may not have happened.
-
-S3 multipart copies and uploads are cancelled and aborted explicitly. Active
-transfers write diagnostic journal records under `<cache-dir>/transfers/`;
-terminal success, failure, skip, and cancellation persist a safe summary before
-removing their journal. `Ctrl+T` opens History and Recovery, including after a
-restart or after live progress rows expire. History retains the 100 newest
-summaries.
-
-Interrupted outcomes stay unknown; explicit copy retries recheck
-original connections and endpoints and ask for a fresh conflict choice. Clear
-history removes validated metadata only, preserving files and active transfers. See the [recovery recipe](Cookbook#4-inspect-transfer-history-and-recovery-after-a-restart)
-for retry refusals and uncertain publication. Move, rename, and new-folder commands remain deferred.
-
-Local streaming reads accept regular files only. Named pipes and other special
-files are rejected before a transfer or preview can wait for a writer.
-
-Source inspection also needs `s3:ListBucket` access under the object’s `key/` prefix.
-It checks for conflicting directory entries before a transfer can proceed.
-
-S3 can contain both an object `k` and a directory prefix `k/`. Operations that
-inspect a source path refuse that ambiguity before copy, move, or rename can
-choose the wrong entry. Remove one of the conflicting names through the AWS
-console or CLI before retrying.
-
-## 3. Architecture
-
-`S3Service` composes a `DualPaneVM` from two `PaneVM` instances. Providers
-implement the shared `FileSystemProvider` protocol: `S3FS` for AWS or
-S3-compatible sources and `LocalFS` for the workstation. `CrossFsCopy` owns
-staging, commit, rollback, conflict handling, progress, and cancellation.
-Textual widgets render VM state and route commands; they do not call providers
-directly.
-
-The source resolver supplies exact connection identity, region, endpoint,
-addressing style, and credential references. The S3 provider uses the
-aioboto3/botocore public client contract recorded in the
-[Consumed Contract Ledger](Consumed-Contract-Ledger).
-
-## 4. Safety and limits
-
-- S3-compatible connections share the S3 implementation but may require
-  path-style addressing or vendor-specific endpoint configuration.
-- A directory listing is limited to 10,000 entries. S3 traversal is also
-  limited to 100 continuation pages; narrow the current path when either
-  safety budget is exceeded.
-- One copy or move batch is limited to 1,000 selected entries. The limit is
-  checked before durable transfer journals are created.
-- Quick Look keeps a raw prefix of at most 64 KiB. Structured previews can read bounded additional ranges, including Parquet footer and sample data. They share a 32-request, 8 MiB budget; see [Quick Look](Cookbook#9-preview-files-with-quick-look).
-- Transfer journals are diagnostics, not automatic replay instructions.
-- The application never infers a destructive operation from navigation or
-  selection alone.
-
-Connection examples and provider configuration guidance are in
-[Connections](Connections). Transfer recovery and local S3Mock recipes are in
-the [Cookbook](Cookbook).
-
-## 5. Verification and demo
-
-Demo mode seeds deterministic S3-compatible sources while leaving the local
-pane attached to the real local filesystem. The unit suite covers provider
-operations, multipart lifecycle, selection, transfer rollback, and service
-composition. In-process integration and end-to-end journeys cover copy,
-delete, source switching, cancellation, and S3-compatible behavior.
-
-## 6. Loaded listing controls
+## 2. Loaded listing controls
 
 Use `/` to filter the current loaded prefix by name and `Ctrl+P` to find and
 select a loaded entry. These controls never request another provider listing or
@@ -122,7 +38,32 @@ Choose
 time orders. See [keybindings](Keybindings#6-loaded-listing-controls) for
 counts, missing metadata, reset rules, and selection semantics.
 
-## 7. Current-object properties
+A directory listing stops at 10,000 entries. S3 traversal also stops after 100 continuation pages.
+Narrow the current path when either limit is exceeded.
+
+### 2.1. Copy paths
+
+Path copying requires a focused pane with a ready listing.
+`p` copies the full path of the entry under the cursor; `P` copies the
+pane's current directory path. Both are also command-palette entries
+(**Copy cursor entry path**, **Copy pane path**), listed only while the
+file manager is the active service. The pane's top border is a click target for the same copy. A truncated name or path is revealed in full rather than silently clipped.
+
+The confirmation names the channel that actually took the text. Where a
+clipboard helper is available (`pbcopy`, `clip`, `wl-copy`, `xclip`,
+`xsel`) the toast confirms the copy.
+
+Where there is none — an ssh session, a container, a stripped-down host — the only write is the terminal's own OSC 52 escape. No terminal acknowledges it. Some terminals discard it (macOS Terminal.app always, iTerm2 unless enabled). The toast says so rather than claiming a copy that may not have happened.
+
+### 2.2. Preview files
+
+Use `Space` on a focused file in normal selection mode to open Quick Look.
+Quick Look keeps a raw prefix of at most 64 KiB. Structured previews can read bounded additional ranges, including Parquet footer and sample data.
+They share a 32-request, 8 MiB budget. See the [Quick Look recipe](Cookbook#9-preview-files-with-quick-look) for controls and formats.
+
+<a id="7-current-object-properties" name="7-current-object-properties"></a>
+
+## 3. Current-object properties
 
 On a focused S3 object row, press `Ctrl+O` or choose **S3 object details**
 from the Commands command palette. The action is `pane.object_details`.
@@ -166,4 +107,336 @@ An ETag is not always an MD5 digest. Version ID is a reported property. This vie
 HEAD/tagging support and the session's permissions.
 
 A listing with an empty directory name fails before a transfer can publish incomplete content.
-For example, `daily//child` contains an empty component under `daily/`. Inspect such literal keys with the AWS console or CLI.
+For example, `daily//child` contains an empty component under `daily/`. Use [historical exact-key entry](#4-historical-object-versions) for retained versions of such keys.
+Use the AWS console or CLI for current-object operations.
+
+<a id="8-historical-object-versions" name="8-historical-object-versions"></a>
+
+## 4. Historical object versions
+
+To retrieve retained content, focus an S3 pane inside a bucket or prefix.
+Open the command palette with `Ctrl+K`, then choose **S3 object versions**.
+A selected file supplies the initial key.
+For a deleted current object, enter its exact key relative to the displayed source prefix, then choose **List**.
+Key entry preserves spaces, repeated separators and dot components.
+
+The table shows only that key's versions and delete markers.
+Use the arrow keys to select a row.
+The wrapping viewer retains its full key, version ID, timestamp, size, latest flag and marker status.
+**Inspect old** reads the selected version's properties.
+Delete markers identify history but have no downloadable content.
+
+**Download** retrieves the selected historical content into the opposite local pane.
+Enter one filename, then review and confirm the source version and destination.
+Existing files are refused.
+**Recover NEW** creates a different key in the same bucket.
+Enter a key relative to the original source prefix, then review and confirm it.
+Recovery never replaces the current key or deletes a retained version.
+
+Recovery preserves user metadata and tags from exact-version reads.
+Preserved headers are content type, encoding, language, disposition, cache control, expiry and website redirect location.
+Source ACLs, encryption settings, object locks and storage class are not copied.
+Destination policies apply.
+
+Unavailable or malformed required metadata and tag reads prevent recovery.
+An empty tag set is valid.
+Headers and tags are separate observations, not one atomic snapshot.
+Reported checksums are not copied or verified.
+A literal `null` version can change without changing its ID; detected changes are refused.
+
+Both actions use the normal [transfer progress and cancellation controls](#6-transfers-and-recovery).
+Cancellation aborts unfinished recovery uploads; a published new key is preserved.
+If publication is uncertain, inspect the named destination before retrying.
+Historical transfers cannot use generic History retries, which would lose their version identity.
+
+Version discovery requires `s3:ListBucketVersions`; bucket-state reporting also uses `s3:GetBucketVersioning`.
+Historical reads require `s3:GetObjectVersion`.
+Recovery requires `s3:GetObjectVersionTagging` to read the selected version's tags.
+Destination permissions include `s3:PutObject`, `s3:PutObjectTagging` when preserving tags, and `s3:AbortMultipartUpload`.
+See the AWS [version-specific permission](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-with-s3-policy-actions.html) and [upload-permission](https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObject.html) contracts.
+Endpoint support and encryption permissions can impose additional requirements.
+
+Unversioned, suspended, unavailable and denied states have distinct messages.
+S3 directory buckets do not support this workflow.
+Listing stops after 100 pages or 10,000 scanned entries, including prefix neighbors.
+Exceeding either limit fails instead of showing incomplete history.
+Missing or expired versions never fall back to current content.
+Source changes close the browser; changed selections or destinations invalidate pending confirmation.
+
+<a id="2-file-operations" name="2-file-operations"></a>
+
+## 5. File operations
+
+`c` copies the selected row or marked rows to the opposite pane through the
+streaming copy engine. The destination is the opposite pane's current
+path plus each selected entry's name.
+
+One copy or move batch is limited to 1,000 selected entries. The limit is checked before transfer journals are created.
+Press `m` or choose **Move or rename selected entries** to review a move.
+Marks take precedence over the cursor; a parent row cannot become a target.
+The review lists both connections, every source path, the destination directory,
+item count and ERROR conflict policy. Choose **Move** to proceed or **Cancel**
+to leave files unchanged. Existing destination files are never replaced.
+
+For one entry, choose **Rename** in that review. Enter a new basename, then
+confirm the original and new paths. The captured entry remains the target,
+even when another row has the cursor. S3 directory, cross-bucket and
+versioned-object rename remain unsupported.
+
+Press `n` or choose **Create a new folder**. Enter a basename and confirm its
+destination. Both name prompts reject blank names, dot segments, path separators
+and control characters. Valid spaces and Unicode are preserved. S3 bucket
+creation is unsupported; navigate inside a bucket before creating a prefix.
+Existing names are refused. S3 marker creation uses a conditional write to
+prevent replacement if another client creates that marker after the check.
+S3-compatible endpoints must support this condition; unsupported requests fail
+without an unconditional retry.
+
+Name operations refresh their original location after success or failure.
+Moves refresh both original locations. Unrelated cursor positions and marks
+are retained where their entries still exist. Navigation during execution
+cannot redirect the remaining batch or refresh a new location.
+Protected connections refuse mutations at dispatch, including protection
+changes made after review. See [connection protection](Connections#9-connection-protection).
+
+Native Windows directory-publication limitations remain tracked in
+issue #234.
+
+Directory copies can merge into an existing S3 directory/prefix under ERROR,
+SKIP or RENAME. For example, copying local `source/` into `s3://bucket/uploads/`
+targets `uploads/source/`. That merge root must already exist; an existing
+`uploads/` parent alone is insufficient. A marker or existing children can
+establish a prefix.
+
+These policies apply independently to children:
+
+| Policy | Source file at an occupied destination name | Matching source and destination directories |
+| --- | --- | --- |
+| ERROR | Refuse a known conflict during preflight. | Recursively merge their children. |
+| SKIP | Skip that file and continue with other children. | Recursively merge; do not skip the whole directory. |
+| RENAME | Choose a free leaf name, such as `one (1).txt`. | Recursively merge; do not rename the matching directory. |
+
+If a source directory is blocked by a destination file, ERROR reports a conflict
+and SKIP skips that subtree. RENAME would need a new directory tree and is
+therefore refused on S3.
+
+During a directory transfer, creating an absent destination directory requires transactional publication.
+This includes an absent nested subtree, even an empty one, inside an otherwise
+existing merge root. Preflight checks the selected tree and refuses unsupported
+cases before transferring payload bytes, including earlier copyable siblings.
+Metadata reads can still occur. Known ERROR conflicts also fail during this preflight.
+
+OVERWRITE for a selected directory means whole-tree replacement, not a merge
+that overwrites each child. S3 does not support this directory transaction.
+Local destinations support transactional directory publication; S3 destinations do not.
+This limitation is separate from single-file overwrite behavior.
+
+An existing-prefix merge is **not whole-tree atomic**. A later error,
+cancellation or destination race can leave earlier children published.
+Inspect partial results before retrying; do not assume the whole merge rolled back.
+For a new local tree, use [reviewed recursive folder upload](#51-reviewed-recursive-folder-upload).
+Other unsupported directory operations require individual file copies or another tool, such as the AWS CLI.
+
+`d` deletes the selected rows. Copy, move and delete require confirmation,
+reject a parent-link target, and publish progress through the Transfers overlay.
+Rename and new-folder creation use separate name and confirmation prompts.
+New-folder creation does not require a selected entry.
+
+Persistent marks, range extension, and modifier-click selection let one operation
+address multiple entries.
+
+File-operation, selection and path shortcuts require a focused pane with a
+ready listing. They do not act on retained rows while the service rail or
+another control has focus, or while the pane is loading. Copy and move also require
+the destination listing to be ready.
+
+If a listing, selection, path or source changes before a confirmed operation
+starts, the application shows an expired-confirmation warning and leaves the
+files unchanged. Review the current entries and repeat the operation.
+
+Local streaming reads accept regular files only. Named pipes and other special
+files are rejected before a transfer or preview can wait for a writer.
+
+Source inspection also needs `s3:ListBucket` access under the object’s `key/` prefix.
+It checks for conflicting directory entries before a transfer can proceed.
+
+S3 can contain both an object `k` and a directory prefix `k/`. Operations that
+inspect a source path refuse that ambiguity before copy, move, or rename can
+choose the wrong entry. Remove one of the conflicting names through the AWS
+console or CLI before retrying.
+
+<a id="21-reviewed-recursive-folder-upload" name="21-reviewed-recursive-folder-upload"></a>
+
+### 5.1. Reviewed recursive folder upload
+
+To upload a local folder without a destination folder already present:
+
+1. Navigate one pane to the local folder's parent directory.
+2. Navigate the opposite S3 pane inside the destination bucket or prefix.
+3. Select the local folder, then choose **Upload folder to S3** from `Ctrl+K`.
+4. Review the source, destination, object mappings, bytes, conflicts, excluded entries, and empty directories.
+5. Choose a conflict policy, select **Upload**, then confirm the reviewed operation.
+
+The action `pane.upload_folder` has no default key. It requires a focused, ready local folder and a ready S3 destination.
+For example, selecting local `reports/` opposite `s3://bucket/uploads/` maps `reports/a.csv` to `uploads/reports/a.csv`.
+This separate workflow does not change the standard copy command’s transactional requirements.
+
+Planning reads metadata without opening file payloads or writing objects.
+It stops above 10,000 entries or 128 levels.
+Symlinks, reparse points, and unsupported special files are named and excluded.
+Empty directories are omitted; the upload creates no S3 folder markers.
+Ambiguous key mappings stop planning before uploads start.
+
+| Policy | Per-object behavior |
+| --- | --- |
+| ERROR (default) | Report existing keys as failed; continue with independent objects. Never replace a key created after review. |
+| SKIP | Skip existing keys, including a key created between review and publication. |
+| RENAME | Choose an unused suffix, such as `a (1).csv`. A concurrent collision can require another suffix; results show the actual destination. |
+| OVERWRITE | Require an explicit choice and danger confirmation. Replace only the reviewed object revision; refuse changed observations. Reviewed absent keys still require conditional creation. |
+
+Each object reports pending, running, succeeded, skipped, failed, or canceled.
+Aggregate progress includes object count and known bytes; a failed child cannot produce overall success.
+At most four objects upload concurrently.
+Local file revisions are checked during streaming; destination publication uses conditional requests.
+An endpoint that rejects required conditions reports an error rather than silently replacing objects.
+
+**Cancel work** stops queued objects and aborts only unfinished multipart uploads created by this attempt.
+Published objects remain in S3. This workflow never deletes source files or prunes destination keys.
+Publication uncertainty and cleanup failures remain visible, including when an object was published.
+This is a sequence of object publications, not an atomic folder transaction.
+
+**Review / retry** checks fresh metadata for failed and unattempted objects, then requires another confirmation.
+Successful overwrites and uncertain publications are never automatically replayed.
+An actively interrupted object is excluded from this retry subset; inspect its destination before starting a new upload.
+Results retain previous successes and unresolved outcomes across retries.
+Changing a source, destination, or unaccepted review invalidates that review.
+
+`Tab` reaches the review text, conflict selector, object table, and operation controls.
+Arrow keys navigate table rows or the open conflict selector.
+Press `Enter` on a row to inspect its full destination and outcome in the scrollable review text.
+`Escape` closes an open selector first; otherwise it hides the review window.
+Accepted uploads continue after hiding; use the shared Transfers controls to cancel them.
+
+Folder uploads use the shared live transfer card and diagnostic journal.
+Their per-object results remain in the open review window only.
+They do not create durable History summaries or automatic Recovery instructions; retain results before closing the window.
+
+<a id="22-reviewed-one-way-sync" name="22-reviewed-one-way-sync"></a>
+
+### 5.2. Reviewed one-way sync
+
+Use sync to create missing objects and update changed objects from a local folder.
+Sync never deletes source files or destination objects.
+
+1. Select a local folder opposite a ready S3 bucket or prefix.
+2. Open `Ctrl+K` and choose **Sync folder to S3**.
+3. Review the connection identities, paths, comparison mode, and per-file results.
+4. Set include or exclude patterns, then choose **Replan / retry**.
+5. Focus the table and press `Space` to omit or include a create/update operation.
+6. Choose **Sync**, review the selected objects and bytes, then confirm.
+
+The action `pane.sync_folder` has no default key.
+Mapping uses the selected folder name, as in reviewed folder upload.
+Planning retains the same entry/depth limits and excludes unsupported local entries.
+Empty directories create no markers.
+
+| Result | Meaning |
+| --- | --- |
+| create | The destination key was absent. Publication requires conditional creation. |
+| update | Sizes or compared content differ, or the heuristic considers the source newer. |
+| unchanged | Full-byte SHA-256 matches, or the selected heuristic considers the file unchanged. Inspect the evidence to distinguish them. |
+| conflict | A reviewed source, destination, or mapping changed or became ambiguous. |
+| unsupported | The provider cannot safely inspect, compare, or publish this path. Permission failures never imply absence. |
+
+The default **Full-byte SHA-256** mode reads both complete files when their sizes match.
+Remote reads use a conditional S3 GET and recheck the current key.
+These reads can incur GET, download, and KMS access costs.
+Different sizes establish an update without reading payloads.
+An ETag is a revision token, never a local MD5 or portable content checksum.
+
+The optional **Size/time heuristic** treats equal sizes and a source timestamp no newer than S3 as unchanged.
+It compares timestamps at whole-second precision and requires valid timestamps on both sides.
+It can miss same-sized edits with retained timestamps; it does not verify content.
+
+Patterns match case-sensitive relative POSIX paths, such as `nested/report.csv`.
+`*` spans `/`, and dotfiles receive ordinary matching.
+Separate patterns with spaces; quote a pattern containing spaces, such as `"monthly report.csv"`.
+An empty include field means `*`; exclude patterns take precedence.
+Each field accepts at most 64 patterns of 1,024 characters each.
+Absolute paths, traversal components, and NUL characters are refused.
+Names and keys retain their literal case, Unicode, and backslashes.
+
+Changing a comparison or filter field invalidates confirmation and requires replanning.
+Omitting a row also invalidates pending confirmation but preserves the inspected mappings.
+Press `Enter` on a row for full paths, reason, comparison evidence, and upload results.
+An unchanged tree has no selected mutations, so **Sync** stays disabled and planning writes nothing.
+
+Execution uses only the selected, frozen paths and revalidates both revisions before writing.
+New files are never silently added after review.
+Creates require no-replace publication; updates bind the reviewed ETag through a conditional request.
+Unsupported conditions fail without an unconditional fallback.
+This condition does not compare all object metadata or make a folder transaction atomic.
+
+Results show per-file outcomes, attempted bytes, and remaining work.
+**Cancel work** retains published objects and aborts only owned unfinished multipart uploads.
+**Replan / retry** compares failed and unattempted selected paths again, then requires fresh confirmation.
+Matching content can resolve remaining work without changing a previous failed upload receipt.
+Successful, uncertain, omitted, and actively interrupted operations are not automatically replayed.
+Inspect interrupted destinations before opening a separate new sync review.
+Accepted sync continues after the review window closes; shared Transfers controls remain available.
+Per-object results remain in the review window and are not durable History or Recovery records.
+
+## 6. Transfers and recovery
+
+S3 multipart copies and uploads are cancelled and aborted explicitly. Active
+transfers write diagnostic journal records under `<cache-dir>/transfers/`;
+generic copy success, failure, skip, and cancellation persist a safe summary before
+removing their journal. `Ctrl+T` opens History and Recovery, including after a
+restart or after live progress rows expire. History retains the 100 newest
+summaries.
+
+To cancel one active transfer with the keyboard, press `Ctrl+K` and choose
+**Focus active transfers**. Use `Tab` or `Shift+Tab` to choose an enabled
+control, then `Enter` or `Space` to activate it. Cancellation stays in the
+Transfers area so repeated activation cannot cancel a neighbor. Press `Tab`
+to choose another control, or `Escape` to return to the service. Moving past
+either end of the controls also returns to the service. The configurable
+action `app.focus_transfers` has no default key.
+
+Scroll the transfer cards with the mouse wheel to reach later transfers.
+Click a card's **Cancel** control to cancel only that transfer.
+The title and History / Recovery controls remain outside the scrolling area.
+
+Interrupted outcomes stay unknown; explicit copy retries recheck
+original connections and endpoints and ask for a fresh conflict choice. Clear
+history removes validated metadata only, preserving files and active transfers. See the [recovery recipe](Cookbook#4-inspect-transfer-history-and-recovery-after-a-restart)
+for retry refusals and uncertain publication.
+
+<a id="4-safety-and-limits" name="4-safety-and-limits"></a>
+
+## 7. Safety and limits
+
+S3-compatible endpoints can require path-style addressing or vendor-specific configuration.
+See [Connections](Connections) for setup.
+
+Use the limits and consequences attached to each task:
+
+- [Loaded listings and previews](#2-loaded-listing-controls) have bounded reads.
+- [File operations](#5-file-operations) define selection limits and directory publication conditions.
+- [Historical versions](#4-historical-object-versions) require version-specific permissions and preserve exact version identity.
+- [Transfers and recovery](#6-transfers-and-recovery) distinguish interruption from confirmed publication.
+
+Navigation or selection alone never starts a destructive operation.
+
+## 8. Further reading and demo
+
+<a id="3-architecture" name="3-architecture"></a>
+<a id="5-verification-and-demo" name="5-verification-and-demo"></a>
+
+The [Architecture guide](Architecture#1-layers) explains provider composition and transfer ownership.
+The [Contract ledger](Consumed-Contract-Ledger) records the supported SDK calls, paging and error contracts.
+Contributors can use the [testing guide](Architecture#5-testing-pyramid) for verification workflows.
+
+Demo mode uses synthetic remote data but connects the local pane to your real filesystem.
+Local copy, move, rename, delete and new-folder operations affect real files.
+See the [Cookbook](Cookbook) for local test-service setup and common workflows.

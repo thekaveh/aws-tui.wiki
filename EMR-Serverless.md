@@ -1,9 +1,9 @@
 # EMR Serverless
 
 The EMR Serverless service is an AWS-only operational view for applications,
-job runs, details, and S3 or CloudWatch logs. It is read-mostly: browsing and log
-inspection are read-only. Focused workflows clone an existing run or request
-cancellation of one selected active run.
+job runs, details, dashboards, and S3 or CloudWatch logs. Browsing and log
+inspection are read-only. Reviewed workflows submit a new Spark job, clone
+an existing run, or request cancellation of one selected active run.
 
 ## 1. Source and application context
 
@@ -20,6 +20,25 @@ region, and application identity.
 ## 2. Runs, details, and logs
 
 The runs pane provides state filters and drives the selected-run detail.
+Use Up and Down to move between runs. The selected row stays visible as the
+list scrolls, and its details follow the selection. Refresh and additional
+pages restore visibility when the selected run remains in the loaded list.
+
+State filters hide or reveal loaded runs without another provider request.
+A refresh preserves the selected run's details while that run remains loaded,
+even if a filter hides its row. Restoring the filter reveals it again.
+Filters do not clear a loading or provider error state.
+
+Compact run lists reserve space for the name or run ID and omit the
+timestamp column. Select a run to inspect its full name, ID, state and
+timestamp in detail. If the detail request fails, information already
+loaded from the runs list remains available with the error.
+
+From the runs pane, press Tab to focus the detail scroll area. Use Up/Down
+or `k`/`j` to scroll without changing the selected run. PageUp/PageDown move
+by pages; Home/End reach the first and last content. Tab and Shift+Tab
+continue through the six page slots in either direction.
+
 Independent pollers refresh applications, runs, and active-run detail, with a
 slower cadence when no run is active and terminal-state suppression for
 detail. Application discovery requests at most 50 records per page and fails
@@ -146,52 +165,116 @@ and `logs:FilterLogEvents` on the configured group. It does not require
 job's writer permissions are separate; see
 [AWS CloudWatch logging configuration](https://docs.aws.amazon.com/emr/latest/EMR-Serverless-UserGuide/logging.html).
 
-## 3. Clone workflow
+### 2.3. Open or copy a dashboard link
+
+Select a run from a Spark or Hive application. Press `U` (`Shift+U`) for
+**Open EMR dashboard**, or `Alt+U` for **Copy EMR dashboard link**.
+Both actions open the same review dialog, with the requested action focused.
+Help and the command palette show these actions and their configured shortcuts.
+They are remappable as `emr.dashboard.open` and `emr.dashboard.copy`.
+
+Review the connection, profile, region, application and run before delivery.
+Leave **Attempt** blank for the latest attempt, or enter a positive whole number.
+**Access system profile logs** starts off. Enable it explicitly when you need
+system profile logs for a Lake Formation-enabled job.
+
+Choose **Open** or **Copy** after review. Each accepted action requests a fresh
+link for that exact run; repeated actions do not reuse a cached link.
+AWS links expire one hour after generation. Request another link after expiry.
+The [AWS dashboard API reference](https://docs.aws.amazon.com/emr-serverless/latest/APIReference/API_GetDashboardForJobRun.html)
+describes live Spark/Tez interfaces and persistent interfaces for completed jobs.
+
+**Open** sends a browser request. Its acknowledgement does not confirm that the
+page loaded or that AWS accepted the link. If browser dispatch is unavailable
+or fails, aws-tui requests clipboard delivery of that fresh link.
+**Copy** requests clipboard delivery directly. Check the clipboard feedback:
+a delivery request alone does not confirm a native copy or terminal acceptance.
+
+Close or Escape cancels pending retrieval. Changing source, region, application
+or run prevents pending delivery to the old target. Returning to the same run
+requires a new review. A browser or clipboard request already admitted for
+delivery cannot be recalled. Page teardown waits for owned work.
+
+The AWS identity needs `emr-serverless:GetDashboardForJobRun` permission.
+Dashboard access is read-only and is available on protected connections.
+Private links are not written to aws-tui logs, history or saved workspaces.
+The external browser and clipboard can retain a delivered link.
+Demo links are synthetic, and demo mode disables native browser dispatch.
+
+## 3. Submit Spark jobs
+
+Create a blank job for a selected Spark application, or clone a previous Spark
+run. Both workflows use the same edit and review controls. They require
+`emr-serverless:StartJobRun` and permission to pass the execution role.
+
+### 3.1. Create a new job
+
+Select a Spark application, then press `Shift+N` or choose **New Spark job**
+from the command palette. The action is `emr.new_job`; it works without previous
+runs or a loaded run detail. Hive and unknown application types cannot open it.
+
+Enter an execution role ARN and entry point. Name, arguments, Spark parameters
+and advanced settings are optional. The blank form does not copy any prior run.
+Review identifies the connection, profile, region, application, role and effective
+request. Application defaults remain inherited and unknown; they are not inferred.
+
+<a id="3-clone-workflow" name="3-clone-workflow"></a>
+
+### 3.2. Clone a run
 
 Press `c` on a selected Spark run to open a prefilled form. Hive, missing or
 unsupported job drivers are refused before the Spark form opens. The form
 preserves the source name, execution role, entry point, arguments and Spark
-parameters. Arguments use a JSON array of strings, preserving empty strings, embedded newlines and whitespace. `null` omits the argument field and `[]` sends an explicit empty array.
+parameters. Clone review identifies the source run and compares each preserved
+or changed value.
 
-Spark parameters use a JSON string or `null` to omit
-them. JSON escapes preserve mixed line endings and Unicode separators exactly
-through editing and review.
+### 3.3. Edit and review
 
-The advanced JSON object carries the source's `configurationOverrides`
-(application and monitoring configuration), `executionTimeoutMinutes`,
-`retryPolicy`, `mode`, `executionIamPolicy` and `tags`. Both `BATCH` and
-`STREAMING` are supported. Remove a key to omit it; explicit empty objects and
-zero timeouts remain distinct from omission. Unsupported keys or values are
-refused with a reason rather than silently dropped. The installed SDK model
+Arguments use a JSON array of strings. Empty strings, embedded newlines,
+whitespace and Unicode retain their boundaries. `null` omits the argument field;
+`[]` sends an explicit empty array. Spark parameters use a JSON string or `null`.
+JSON escapes preserve mixed line endings and Unicode separators exactly.
+
+The advanced JSON object supports `configurationOverrides` (application and
+monitoring configuration), `executionTimeoutMinutes`, `retryPolicy`, `mode`,
+`executionIamPolicy` and `tags`. Both `BATCH` and `STREAMING` are supported.
+Remove a key to omit it. Explicit empty objects and zero timeouts remain
+distinct from omission; AWS still enforces release-specific constraints.
+Unsupported keys or values are refused with a reason. The installed SDK model
 defines supported nested settings.
 
-Choose **Review** (or press Enter in a single-line field) before **Submit**. Review identifies the source run, connection, profile, region, application and
-execution role. It lists preserved settings and every changed source/proposed
-value. Application release, network, image and worker settings are inherited
-from the current application; equality with the source run is unknown. Hidden
-application defaults are also unknown.
+Choose **Review** before **Submit**, or press Enter in a single-line field.
+Application release, network, image and worker settings are inherited from the
+current application. For clones, equality with the source application is unknown.
+Hidden application defaults are also unknown. Run identifiers, status, timestamps,
+attempts and resource usage are read-only outputs; they are not copied.
 
-Run identifiers, status, timestamps,
-attempts and resource usage are read-only outputs and are not copied. Scroll
-through the review; Tab reaches the fixed Back, Cancel and Submit buttons even
-at 80×24. Back preserves the form; further edits require a fresh review.
+Scroll through the review. Tab reaches the fixed Back, Cancel and Submit buttons
+even at 80×24. Back preserves the form; further edits require a fresh review.
+Cancel before submission makes no submit call. A changed source or application
+invalidates the form instead of redirecting its request.
+
+### 3.4. Submit and retry
 
 Submit calls the public EMR Serverless `StartJobRun` API. Validation and provider
-errors keep the modal open with category-specific recovery guidance. Submission
-errors and observable diagnostics exclude argument, policy and credential
-values. A source change invalidates the open clone. The service does not expose
-a blank submit form. During submission,
-**Close** dismisses the form; it does not cancel a job AWS may have accepted.
+errors retain the form and show category-specific recovery guidance. Protected
+connections explain how to change protection in Settings. Error messages and
+diagnostics exclude argument, policy and credential values.
 
-Submission carries an app-owned `clientToken`. The token is minted when the
-clone form opens and reused after an ambiguous failure if the request remains
-unchanged. Retry that unchanged review after a lost response. This lets AWS resolve the same request instead of creating a second job. Every request-affecting edit,
-including advanced nested settings, rotates the token; reapplying equal values
-does not.
+New-job success identifies the returned run and original application. It refreshes
+that application's runs and selects the new run when listed. Eventual consistency
+or filtering can delay its appearance. A changed current application is not
+refreshed or selected by the old request's completion.
 
-Successful submission or closing and reopening the form starts a new
-intent. Before reopening after an uncertain outcome, inspect the application's
-runs because the earlier request may already have succeeded.
+Submission carries an app-owned `clientToken`. An unchanged retry after an
+ambiguous failure reuses that token. Every request-affecting edit, including
+advanced settings, rotates it; reapplying equal values does not. Concurrent Submit
+activations cannot start another request.
+
+During submission, **Close** dismisses the form. It does not cancel a job AWS
+may have accepted. Successful submission or reopening the form starts a new
+intent. Before reopening after an uncertain outcome, inspect the original
+application's runs because the earlier request may already have succeeded.
 
 ## 4. Cancel selected run
 
@@ -228,7 +311,7 @@ truthful. Key repeats and polls never submit an automatic cancellation.
 ## 5. Architecture
 
 `EmrServerlessService` composes `EmrServerlessPageVM`, which owns
-`ApplicationsVM`, `JobRunsVM`, `JobRunDetailVM`, and `JobRunLogsVM`.
+`ApplicationsVM`, `JobRunsVM`, `JobRunDetailVM`, `JobRunLogsVM`, and `DashboardVM`.
 `EmrServerlessClient` maps botocore responses into typed domain records.
 `EmrServerlessLogsClient` reads the selected run's monitoring objects through
 S3 and CloudWatch. VMx owns lifecycle, commands, observable state, paging, and modal results;

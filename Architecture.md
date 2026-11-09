@@ -1,6 +1,6 @@
 # Architecture
 
-![aws-tui five-layer architecture: Textual S3, EMR Serverless, Glue and Iceberg, and Athena views; Glue and Athena VM trees plus S3 and EMR view models; service plugins; domain operations with shared TableRef and QueryContext models; connection, configuration, keychain, platform-path, and logging infrastructure; the AWS Glue, Athena, S3, and Lake Formation boundary; and a separate demo-mode composition boundary.](img/architecture.png)
+![aws-tui five-layer architecture: Textual S3, EMR Serverless, Glue and Iceberg, and Athena views; Glue and Athena VM trees plus S3 and EMR view models; service plugins; domain operations with shared TableRef and QueryContext models; connection, configuration, keychain, platform-path, and logging infrastructure; the AWS Glue, Athena, S3, and Lake Formation boundary; CloudWatch log reads and explicit follow; optional direct-S3 DuckDB Peek; and a separate demo-mode composition boundary.](img/architecture.png)
 
 aws-tui follows a five-layer architecture with enforced forbidden edges:
 
@@ -49,6 +49,9 @@ VMs to build service pages, but it cannot import Textual widgets.
         transfer state. `DualPaneVM` owns cross-provider copy/move orchestration;
         each `PaneVM` owns one provider-backed projection and cursor.
 
+        `S3Service` supplies the two pane providers. `CrossFsCopy` owns staging,
+        commit, rollback, conflict handling, progress and cancellation.
+
         At startup, `TransferHistoryVM` loads persisted summaries and interrupted transfer records.
         `Ctrl+T` opens History and Recovery for explicit, endpoint-bound new-copy retries.
         Automatic replay and multipart resume remain unsupported.
@@ -58,15 +61,15 @@ VMs to build service pages, but it cannot import Textual widgets.
 
     - `vm/emr_serverless/` — `EmrServerlessPageVM` plus its
         `ApplicationsVM` / `JobRunsVM` / `JobRunDetailVM` / `JobRunLogsVM` children
-        (the read-mostly EMR Serverless browser with logs streaming and focused
-        clone submission).
+        (the read-mostly EMR Serverless browser with logs streaming and reviewed
+        new-job or clone submission).
         Its immutable `ServiceSourceContext` carries the active connection name, optional distinct AWS profile, and region to the service view. The shared `ServiceSourceHeader` renders that identity above the EMR application picker.
 
         `ServiceSelectionStore` scopes remembered service selections by
         `(service_id, connection_name, region)`.
-        `JobRunCloneVM` backs the clone-job-run modal — a
-        sibling VM under `vm/emr_serverless/clone_vm.py`, instantiated
-        per modal-mount with the focused run as the source.
+        `JobRunCloneVM` backs the new-job and clone forms in
+        `vm/emr_serverless/clone_vm.py`. Each modal gets a new VM, using
+        the selected application for a new job or the selected run for a clone.
 
     - `vm/glue/` — `GluePageVM` with independent Catalog, Jobs, and
         Crawlers child VMs. `GlueCatalogVM` owns a `GlueIcebergVM` child that
@@ -97,6 +100,15 @@ VMs to build service pages, but it cannot import Textual widgets.
         `open_table_in_glue()` publishes `OpenGlueTableRequest` only when the
         current SQL resolves to one visible table.
 
+        `AthenaAuthoringVM` owns local document metadata, file operations, and snippets.
+        `AthenaCompletionVM` owns bounded schema reads and context-scoped completion caches.
+        The Query view owns cursor placement, selected suggestions, and native undo history.
+        Query execution remains in `AthenaQueryVM`; authoring does not submit SQL.
+
+        SQLGlot parses queries, while the domain client maps Athena API responses.
+        Generation and execution-identity guards prevent retired asynchronous work
+        from publishing into a replacement context.
+
     - `vm/settings/` — `SettingsVM` (built per-mount when the user
         selects the Settings nav peer) and `S3ConnectionsVM` (singleton
         on `AppContext`, drives the in-app Connections CRUD).
@@ -110,8 +122,8 @@ VMs to build service pages, but it cannot import Textual widgets.
     `src/aws_tui/services/`. S3 manages files and transfers.
 
     EMR Serverless provides application listings, run details, state filters and logs.
+    Press `Shift+N` to review a new Spark job for the selected application.
     Press `c` to clone and edit a run, or `x` to request confirmed cancellation.
-    Submission without an existing run remains unavailable.
 
     Glue provides read-only Catalog, Jobs and Crawlers views.
     Athena provides read-only queries, history, results and saved-query views.
@@ -141,6 +153,11 @@ VMs to build service pages, but it cannot import Textual widgets.
     `ReadOnlySqlPolicy`
     validates both user and generated SQL. Raw AWS responses remain below VMs.
 
+    `NavigationTarget` and `Workspace` carry immutable navigation intent.
+    `WorkspaceStore` persists a versioned allowlist in the domain layer and
+    uses Infrastructure's configuration transaction lock. Execution state,
+    credentials, SQL and results are outside its schema.
+
 - **Infrastructure** — Infrastructure owns sessions, credentials,
     configuration, SDK client construction, and OS-backed stores.
     `AwsSession` and `ConnectionResolver` provide configured AWS identities and
@@ -159,6 +176,29 @@ VMs to build service pages, but it cannot import Textual widgets.
 layers. Demo mode selects in-memory service adapters at the composition root;
 production modules do not import the demo package.
 
+### 1.1. Destructive move identity
+
+`CrossFsMove` checks storage identity before publication or
+source deletion. `MoveNamespaceResolver` resolves a concrete resource without
+I/O; `S3FS` includes the bucket and literal key components, preserving configured
+prefixes and repeated separators. A virtual service root has no single resource
+and is refused, including in mixed local/S3 moves.
+
+Different endpoint URLs do not establish separate backends. By default, S3
+namespaces are unknown: a move onto the same bucket/key, or into its own
+directory descendant, is refused across endpoint aliases. Different-key moves
+retain the existing revision and conflict checks. Copy behavior is unchanged.
+
+Provider API callers can supply `S3FS(move_namespace="trusted-store-id", ...)`
+after independently verifying the backend namespace. Only two distinct,
+explicit IDs establish disjoint stores; one unknown ID remains ambiguous.
+These IDs are caller assertions, never inferred from URLs, DNS, profiles or
+credentials. They cannot override an already-known same canonical endpoint/path.
+This is not a connection-config option, backend discovery, or authorization
+mechanism. The file manager exposes reviewed moves through `m`;
+see the [S3 guide](S3-and-Local-File-Manager#5-file-operations)
+for operation conditions and provider limits.
+
 ## 2. Composition root
 The two top-level files `src/aws_tui/composition.py` and
 `src/aws_tui/app.py` are the only modules permitted to import from
@@ -173,8 +213,24 @@ handlers.
 
 `ActionRegistry` is also rooted in `app.py`. `Shift+Q`, `Shift+V`, command-palette entries, and the Iceberg arrow button dispatch the same registered Glue actions. The Glue VMs then publish a single typed Athena request path.
 
-`AwsTuiApp` remains a large composition-root adapter that coordinates navigation,
-cross-service rollback, action routing, and shutdown. Extracting those transaction coordinators into dedicated mediators is deferred to a focused architecture change. The move spans cancellation ownership and complete rollback state across all four services. Treating it as a mechanical maintenance refactor would carry more risk than the line-count reduction justifies.
+`service_navigation.py` owns service-navigation generations, task-scoped selection
+suppression, serialization locks, pending navigation/rollback tasks, and remembered
+S3 fallback identity. Its `ServiceNavigation` collaborator applies transfer-drain,
+required-connection, retry, adoption and failure policy through explicit typed operations.
+It imports no Textual code and can be tested without constructing the application.
+
+`AwsTuiApp` adapts UI events, worker operations, focus and widget publication.
+It passes live model access and per-attempt view operations to the navigation owner.
+Service-specific table/editor snapshots remain with their existing transaction logic;
+their model-adoption calls use the same owner. `ContentHostVM` retains candidate
+construction, setup, shutdown and disposal. Action routing and application shutdown
+remain in the composition root.
+
+`workspace_restore.py` prepares saved navigation through isolated service candidates
+and normal resource selectors. The app checks source and saved-record ownership
+before publication. Single file bookmarks stage one pane; companion reads belong
+to the adopted file manager. `WorkspaceLibraryVM` owns disk operations beyond
+the lifetime of its modal and drains them during application shutdown.
 
 At startup, automatic connection attempts consume one shared 90-second budget;
 untried sources remain available for explicit selection after the local fallback
@@ -201,9 +257,30 @@ teardown. App shutdown is task-owned and idempotent.
 
 Explicit quit and Textual unmount (including fatal teardown) await the same sequence. First, stop navigation intake and drain transfers, setup, queries, and preview workers. Then close every aioboto3 client and dispose subscriptions and the VM tree. Finally, flush and close logs so teardown diagnostics remain available (spec §6.4).
 
+Navigation closes intake synchronously before the app stops its workers.
+After the service-lock barrier, its owner cancels and drains navigation tasks,
+then drains rollback tasks without cancelling their durable cleanup.
+Superseding external navigation cancels older handoffs without joining them under that lock.
+
 ## 4. Messaging
 
-![aws-tui operational flows for local and S3 transfer, Glue-to-Athena query handoff, S3 result artifacts, and bounded EMR Serverless log loading.](img/operations-flow.png)
+![aws-tui operational flows for local and S3 transfer, Glue-to-Athena query handoff, S3 result artifacts, bounded S3 or CloudWatch EMR log loading/follow, and optional direct-S3 DuckDB Peek.](img/operations-flow.png)
+
+The figures distinguish SDK clients from the optional local DuckDB engine.
+The connection-owned `EmrServerlessLogsClient` facade serves S3 and CloudWatch reads.
+`JobRunLogsVM` owns explicit CloudWatch follow polling; this is not AWS Live Tail.
+Readers need `logs:DescribeLogStreams` and `logs:FilterLogEvents`; EMR job writer permissions are separate.
+See [EMR log sources, bounds and credentials](EMR-Serverless#21-cloudwatch-source-and-loaded-data).
+
+For Peek, `GlueIcebergVM` delegates to `IcebergPreviewVM` and the injected `DuckDbPort`.
+Its optional `NativeDuckDb` implementation reads source S3 directly using the selected profile and region credential chain.
+It requires source permissions and any applicable KMS decryption access.
+Athena or Lake Formation query grants alone do not authorize these reads.
+
+DuckDB extensions need `extensions.duckdb.org` unless compatible copies are cached.
+The Peek scan does not execute Athena; loading metadata tabs can still execute Athena queries.
+Row limits do not bound S3 bytes, requests or charges.
+See [Peek prerequisites and costs](AWS-Glue-and-Iceberg-Metadata#32-preview-table-rows).
 
 ![aws-tui table handoff sequence from a Glue catalog selection through identity validation, Athena page adoption, prefill without execution, an explicit user run, and the result handoff to the S3 pane, with a rollback path back to the composition root.](img/table-handoff.png)
 
@@ -227,9 +304,10 @@ the interaction stays inside one subtree. Custom envelopes (defined in
 Cross-service navigation stays service-neutral. `OpenAthenaTableRequest` and
 `OpenGlueTableRequest` carry a `TableRef` containing catalog, database, table,
 connection name, and region; the Athena request may add a validated snapshot
-ID. `app.py` serializes table handoffs, resolves the exact connection, rejects
-region drift, snapshots the outgoing Glue/Athena state for rollback, and
-mounts the destination through `RootVM`.
+ID. `app.py` resolves the exact connection, rejects region drift, and snapshots
+the outgoing Glue/Athena state for rollback. `ServiceNavigation` supplies handoff
+serialization and ownership, and delegates adoption to `RootVM`.
+App supplies the destination's UI publication operations.
 
 For an Athena destination, the `AthenaPageVM` publishes the exact quoted `SELECT * FROM "database"."table" LIMIT 5` immediately after mount. This happens before awaiting remote Athena setup. A snapshot request adds `FOR VERSION AS OF <snapshot-id>` before the limit. The query VM keeps its VMx
 Run command disabled while the exact workgroup, catalog, and database context

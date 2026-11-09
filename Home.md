@@ -10,17 +10,19 @@ Start with the demo to explore sample resources without AWS credentials.
 
 ## 1. What you can do
 
-- Browse S3 or S3-compatible storage alongside local files; copy, delete and
-  preview entries.
-- Inspect EMR applications, job runs and logs; clone existing Spark runs and
+- Browse S3 or S3-compatible storage alongside local files; copy, move, rename,
+  create folders, delete and preview entries.
+- Inspect EMR applications, job runs and logs; submit new Spark jobs, clone existing runs and
   request cancellation of active runs.
 - Browse Glue databases, tables, jobs and crawlers, including Iceberg metadata.
 - Review and execute allowed read-only SQL in Athena, then inspect results
   and query history.
+- Save named navigation workspaces and bookmarks for later application runs.
+- Watch selected jobs, queries, crawlers and session transfers in a read-only [scoped overview](Cookbook#11-watch-selected-jobs-queries-and-transfers).
 
 Glue table and Iceberg snapshot handoffs prefill Athena queries without
 executing them. Athena queries can incur AWS charges and write query results.
-S3 file operations and EMR clone or cancel actions can modify resources.
+S3 file operations and EMR submit, clone or cancel actions can modify resources.
 
 ## 2. Get started
 
@@ -33,7 +35,7 @@ No aws-tui package is published on PyPI.
 3. Use [Keybindings](Keybindings) and the [Cookbook](Cookbook) for navigation and common workflows.
 
 The demo sends no AWS requests, but its local pane uses real files.
-Local copy and delete operations affect your filesystem.
+Local file operations can modify your filesystem.
 
 ## 3. Service guides
 

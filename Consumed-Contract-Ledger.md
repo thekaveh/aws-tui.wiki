@@ -25,10 +25,11 @@ durable map of the real upstream surfaces that mocks and adapters must track.
 
 | Integration point | Pinned version / ref | Consumed contract | Verification method |
 |---|---:|---|---|
-| Amazon Athena client | `botocore==1.40.61` service model, Athena API `2017-05-18` | The `AthenaClient` uses exactly the 16 boto operation methods listed below, including batched history hydration and prepared-query detail. It always supplies `WorkGroup`, `QueryExecutionContext` (catalog/database), and a client request token to `start_query_execution`. `AthenaClient.start_query(...)` accepts an optional `output_location` and adds `ResultConfiguration.OutputLocation` only when its caller supplies that value. The shipped `AthenaQueryVM` query runner does not supply `output_location`; it relies on the selected workgroup's enforced customer S3 or Athena managed-results configuration. List/result continuations are opaque `NextToken` values. | Source-derived operation inventory is compared exactly with the locked Botocore model, with explicit high-risk input-member checks. Unit tests cover every operation, both start-query request shapes, response mapping, pagination, output-configuration failures, error normalization, and result-header handling. |
+| Amazon Athena client | `botocore==1.40.61` service model, Athena API `2017-05-18` | The `AthenaClient` uses exactly the 17 boto operation methods listed below, including batched history hydration and prepared-query detail. It always supplies `WorkGroup`, `QueryExecutionContext` (catalog/database), and a client request token to `start_query_execution`. `AthenaClient.start_query(...)` accepts an optional `output_location` and adds `ResultConfiguration.OutputLocation` only when its caller supplies that value. The shipped `AthenaQueryVM` query runner does not supply `output_location`; it relies on the selected workgroup's enforced customer S3 or Athena managed-results configuration. An enabled eligible request adds `ResultReuseConfiguration.ResultReuseByAgeConfiguration` with the validated age. Default requests omit reuse; managed results and caller output overrides cannot use it. List/result continuations are opaque `NextToken` values. | Source-derived operation inventory is compared exactly with the locked Botocore model, with explicit high-risk input-member checks. Unit tests cover every operation, output and reuse request variants, response mapping, pagination, output-configuration failures, error normalization, and result-header handling. |
 | Athena page and result handoff | Internal `AthenaPageVM` / `OpenS3LocationRequest` contract | Query, History, Results, and Saved are connection- and region-scoped. Athena renders Source, Workgroup, Catalog, and Database as four individually framed selectors in an unframed row; its focus order is source, workgroup, catalog, database, tabs, then the active view. Query controls precede the Query editor and Execution detail; Run and Stop use stable `5x3` terminal geometry with positive-height content fully inside the controls frame. The client accepts one read-only parsed statement, can interrupt submission and stop only app-started active executions, and loads results a page at a time with a 10,000-row cumulative VM ceiling. A Glue handoff prefills a database/table-qualified `SELECT *` starter ending in `LIMIT 5`, supplies the exact catalog/database through `QueryExecutionContext`, explicitly projects SQL into the mounted editor, and never auto-executes it. Known result-location, context, and workgroup start rejections retain fixed redacted categories through the runner and VM. A result handoff reloads the selected execution and requires a succeeded execution, matching active connection/region/context, and a valid `s3://` output location before handing the exact identity to S3. Full SQL, raw boto responses, and result values do not enter logs or crash dumps. | `tests/unit/domain/test_athena.py`, `tests/unit/domain/test_sql_policy.py`, Athena VM tests, `tests/integration/test_athena_page.py`, `tests/integration/test_glue_athena_navigation.py`, `tests/integration/test_athena_s3_handoff.py`, demo tests, and Athena snapshots. |
+| Athena local result exports | Athena `GetQueryExecution` / `GetQueryResults`; S3 `HeadObject` / `GetObject` | Loaded exports capture the visible projection. Complete CSV/JSON exports page the original execution, independent of the display ceiling. Original AWS CSV reads the authoritative successful DML customer-S3 artifact, rejects managed results, and pins `GetObject` with the observed ETag and optional version. Execution metadata consumes `ManagedQueryResultsConfiguration.Enabled`; body reads use sized `StreamingBody.read` and close the response context. Normalized CSV escapes null/backslashes; JSON keeps ordered columns and positional rows. Defaults bound output to 256 MiB, normalized rows to 1,000,000, provider requests to 10,000 and processing to 300 seconds, with chunks at most 64 KiB. Local writes stage privately and require an explicit acknowledged version for replacement. Cancellation drains owned I/O and preserves an already-published success. | Export domain/store/VM tests cover encodings, resource limits, malformed pages, revision and cancellation races. Artifact tests verify exact read requests and denial/expiry handling; actual application tests cover review, replacement, scope, actions and terminal geometry. Live AWS and native Windows verification remain deferred. |
 
-Exact boto operation ledger (16):
+Exact boto operation ledger (17):
 
 ```text
 list_work_groups
@@ -36,6 +37,7 @@ get_work_group
 list_data_catalogs
 list_databases
 list_table_metadata
+get_table_metadata
 list_query_executions
 get_query_execution
 batch_get_query_execution
@@ -55,7 +57,7 @@ get_prepared_statement
 |---|---:|---|---|
 | AWS Glue client | `botocore==1.40.61` service model, Glue API `2017-03-31` | `GlueClient` uses exactly the 11 Glue boto operations below. `get_caller_identity` is the sole STS call and supplies the account ID used to construct a crawler ARN before `get_tags`. All pages preserve opaque continuation tokens and map raw SDK responses into immutable domain records. | `tests/unit/domain/test_glue.py`, Glue VM/service/integration tests, and documentation source comparison cover operations, mapping, pagination, tags, errors, and exact record shapes. |
 | Shared catalog/query records | Internal `domain.data_catalog` and `domain.query` contracts | `TableRef(catalog_name, database_name, table_name, connection_name, region)` is the complete cross-service table identity. `QueryContext(connection_name, region, workgroup, catalog, database)` is the Athena execution identity. `TableFormat` classifies Iceberg, Hive, Hudi, Delta, and Other from normalized Glue metadata. | Domain tests cover exact format markers, malformed values, quoting, scope equality, and foreign-context rejection. Navigation integration tests exercise exact and missing connection/region cases. |
-| Iceberg metadata inspection | Internal `IcebergInspector` over `AthenaQueryRunner`; Apache Iceberg metadata tables exposed by Athena | `IcebergInspector` reads `snapshots`, `history`, `manifests`, `files`, `partitions`, and `refs` with hard row limits of 100/100/500/1000/500/100. The five fixed-schema views use explicit projections and `ORDER BY`; `partitions` intentionally uses `SELECT *` with `LIMIT 500` without `ORDER BY` because its metadata schema is dynamic. It uses the same public Athena operations already listed in §2; no private SDK API or extra boto operation is introduced. `GlueService` revalidates a remembered enabled workgroup in the same connection/region before constructing the `QueryContext`. | Iceberg domain, runner, Glue service/VM/UI, integration, demo, snapshot, and E2E tests cover shape validation, pagination, partial failure, retry, cancellation, profile isolation, time travel, and result artifacts. |
+| Iceberg metadata inspection | Internal `IcebergInspector` over `AthenaQueryRunner`; Apache Iceberg metadata tables exposed by Athena | Snapshots/history/manifests/files/partitions/refs retain at most 100/100/500/1000/500/100 rows. Each SQL request adds one lookahead row to detect truncation. Fixed-schema views use explicit projections and ordering; dynamic partitions use `SELECT *` without ordering. The visible plan must precede each mounted-UI read. Metadata reads preserve the selected connection, region and revalidated workgroup. | Domain, VM and mounted UI tests cover exact planned/executed SQL, shape validation, caps, coverage, visible-plan admission, cancellation and source isolation. |
 | Cross-service messages | Internal immutable VM message contract | `OpenAthenaTableRequest(TableRef, snapshot_id?)`, `CopyTableReferenceRequest(TableRef)`, `OpenGlueTableRequest(TableRef)`, and `OpenS3LocationRequest(connection_name, region, uri, preferred_pane, reveal_object)` are exact runtime-validated envelopes. `CopyTableReferenceRequest` stores the canonical identifier and source identity in the authoritative typed in-app clipboard; the OS clipboard write then goes through the single app-level writer, which reports the checkable clipboard port's result and never reports an unacknowledged OSC 52 write as a copy. The composition root serializes table handoffs, rejects missing/changed identities, and restores complete representable Athena query/result state plus Glue catalog, Iceberg view, and snapshot selection when a mutation fails or is superseded. | Message unit tests plus Glue↔Athena and Athena/Glue→S3 integration tests cover runtime validation, typed clipboard delivery, bounded discovery, full-state rollback, cancellation, shutdown, and stale request suppression. |
 | Public actions | Internal `ActionRegistry`, `KeymapStore`, and command palette contract | The complete source-derived ledger below includes Glue/Athena view commands, selector commands, execution controls, and cross-service actions. Glue copy requires a selected Catalog table. Athena insert requires a typed clipboard value from the active Athena connection and region; a missing or foreign-source value leaves the editor and clipboard unchanged. Athena remains a single-context service, and generated SQL is a quoted database/table-relative `LIMIT 5` starter without auto-execution. The active service remains selected while focus is inside its content. A fitted one-line Commands legend is centered; enabled visible chips dispatch the same action registry path as shortcuts and palette entries, disabled chips are inert, and clickability does not add Tab stops. Its overflow behavior and shortcut bindings are unchanged. | Keymap fidelity, command-palette, action-routing, Glue/Athena navigation, nav-menu, legend, and E2E tests pin availability, selector routing, source guards, focus selection, fitted legend behavior, click parity, and no-auto-run behavior. |
 | Demo providers and journeys | Internal in-memory EMR/Glue/Athena/S3 contracts | `demo-dev`, `demo-prod`, and `demo-shared` expose disjoint EMR applications/runs and Iceberg records plus resolvable log, metadata, data, and result S3 URIs. Returning to a connection reuses that connection's EMR client without sharing mutable state across profiles. In-memory Athena validates exact contexts, request token bounds, canonical S3 output locations, opaque operation/context-bound pagination tokens, collection fingerprints, and UTF-8 before mutation. Result CSV bytes match the displayed `ResultPage`. | Demo provider boundary tests, three-profile content/snapshot guards, navigation tests, and Journey 9 verify Glue → Athena → explicit execution → S3 without network access. |
@@ -89,27 +91,37 @@ athena.cancel
 athena.choose_catalog
 athena.choose_database
 athena.choose_workgroup
+athena.complete
 athena.copy_cell
 athena.copy_row
 athena.execute
+athena.export_results
 athena.filter_results
+athena.format_sql
 athena.history
+athena.insert_snippet
 athena.insert_table_ref
 athena.inspect_cell
 athena.load_more
 athena.open_in_glue
 athena.open_result_location
+athena.open_sql
 athena.query
 athena.reset_results
 athena.results
+athena.save_snippet
+athena.save_sql
+athena.save_sql_as
 athena.saved
 athena.sort_results
+athena.sql_authoring
 glue.catalog
 glue.choose_crawler_state
 glue.choose_run_state
 glue.compare_tables
 glue.copy_table_ref
 glue.crawlers
+glue.iceberg_info
 glue.jobs
 glue.load_more
 glue.open_s3_location
@@ -228,7 +240,7 @@ green; #217 was additionally rejected because its grouped
 
 | Integration point | Pinned version / ref | Consumed contract | Verification method |
 |---|---:|---|---|
-| Python runtime and AWS SDK graph | `aioboto3==15.5.0`, `aiobotocore==2.25.1`, `botocore==1.40.61`, `textual==8.2.8`, `vmx==3.23.0`, `reactivex==5.1.0`, `rich==15.0.0`, `keyring==25.7.0`, `tomli-w==1.2.0`, `platformdirs==4.11.8`, `sqlglot==30.18.0`, `anyio==4.15.1`, and `aiofiles==25.1.0` from `uv.lock` | VMx and the other runtime packages use public facades or documented module paths. The Textual compatibility adapter uses exact-version private hooks (`_bindings`, `_pre_process`, `_handle_exception`, `Screen._clear_tooltip`, and `_xterm_parser.XTermParser`) because Textual 8.2.8 has no equivalent public binding-replacement, lifecycle-recovery, tooltip-dismissal, or input-parser surface; `Screen._clear_tooltip` is the routine Textual itself calls from `Screen._on_screen_suspend`, and it is invoked here on `AppBlur`, which Textual 8.2.8 leaves uncovered. The same `AppBlur` handler releases a held mouse capture through the public `App.capture_mouse(None)`: `App._watch_app_focus` drops focus without it, and `ScrollBar._on_mouse_capture` pairs `App._realtime_animation_begin` — which calls `gc.disable()` under `PAUSE_GC_ON_SCROLL` — only with a `MouseRelease`. `XTermParser` is subclassed for the bracketed-paste guard: `XTermParser.parse` strands `bracketed_paste` set forever when the closing `\x1b[201~` is split by more than `constants.ESCAPE_DELAY`, because the `ParseTimeout` path abandons the partial sequence without returning its bytes to `paste_buffer`, so the app keeps repainting while every key is swallowed. `App.get_driver_class` therefore wraps the selected driver, and the wrapper rebinds the module-level `XTermParser` name each Textual driver builds its parser from (`linux_driver.py:426`, `linux_inline_driver.py:129`, `web_driver.py:187`, `win32.py:230`) rather than forking an input loop; only `feed`, `tick` and `parse_mouse_code` are overridden. Bracketed paste stays enabled. `textual.constants.SMOOTH_SCROLL` is additionally rebound to `False` in `main()` before `App.run` whenever the user has not exported `TEXTUAL_SMOOTH_SCROLL`: `constants` reads the environment once at import time so setting the variable after `aws_tui.app` has imported Textual does nothing, while `_xterm_parser.py:319-323` resolves the name through the module at parse time. That flag has exactly one use site in Textual 8.2.8 — acceptance of the `mode_id == "2048"` in-band window-resize report — so clearing it restores the `SIGWINCH` fallback that `drivers/linux_driver.py:246-248` makes a no-op once in-band resize is negotiated. The branch it gates reaches one hop further, and the cost is named rather than assumed to be nil: `App.supports_smooth_scrolling` is assigned only from the resulting `InBandWindowResize` message (`app.py:5016-5019`) and read only at `scrollbar.py:395`, so a scrollbar drag animates towards the pointer instead of tracking it; and `LinuxDriver._enable_mouse_pixels` (`linux_driver.py:474-482`, writing `\x1b[?1016h` at `:145-150`) is reachable only from that branch, so mouse coordinates stay cell-granular. Both losses are Textual's own behaviour on iTerm2 and Terminal.app, which never negotiate 2048, and on Windows, whose driver has no in-band resize path. The in-band resize *report* handler (`_xterm_parser.py:271-283`) sets `mouse_pixels` unconditionally — gated on neither `SMOOTH_SCROLL` nor `IS_ITERM` — so a mode 2048 left set by an earlier app would otherwise flip the parser into pixel coordinates that mode 1016 never negotiated, dividing every SGR click by the pixel/cell ratio; `CellMouseXTermParser.parse_mouse_code` keeps the two halves in step. An explicit `TEXTUAL_SMOOTH_SCROLL` wins in either direction. The exact Textual pin prevents unreviewed drift, and is the runtime requirement `pyproject.toml` declares, not merely a development constraint: `uv pip install --resolution lowest-direct .` resolves `textual==8.2.8`, so the shipped floor and the tested version are the same. VMx owns command admission/cancellation, modal focus restoration, immutable form construction, observable state, component lifecycle, filtering, and paging. AWS operations and request members are validated against the locked Botocore models. | Full unit, integration, snapshot, and E2E tiers; minimum-direct-dependency tests; import/layer checks; `tests/integration/test_app_blur_cleanup.py` pins the tooltip and mouse-capture teardown on `AppBlur` and the balanced realtime-animation count; `tests/unit/ui/test_paste_guard.py` reproduces the upstream wedge against the stock parser and pins the module-level parser name the swap depends on, and `tests/integration/test_paste_guard_recovery.py` drives split-marker bytes into a live app and asserts it still answers a key; `tests/unit/ui/test_terminal_protocol.py` reproduces both the upstream 2048 negotiation and the stale-mode pixel-coordinate collapse against the stock parser, pins the `SIGWINCH` gate, the single `SMOOTH_SCROLL` use site and the two indirect consumers of the branch it gates (`app.py` → `scrollbar.py`, and `_enable_mouse_pixels` → `\x1b[?1016h`) in the installed package, and asserts the default is settled before `App.run`; VMx compatibility regressions for command cancellation, retired pager generations, form validation, and modal restoration; source-derived Botocore operation and input-member tests. |
+| Python runtime and AWS SDK graph | `aioboto3==15.5.0`, `aiobotocore==2.25.1`, `botocore==1.40.61`, `textual==8.2.8`, `vmx==3.23.0`, `reactivex==5.1.0`, `rich==15.0.0`, `keyring==25.7.0`, `tomli-w==1.2.0`, `platformdirs==4.11.8`, `sqlglot==30.18.0`, `anyio==4.15.1`, and `aiofiles==25.1.0` from `uv.lock` | Public runtime facades and locked Botocore models define the consumed APIs. See [runtime and Textual compatibility contracts](#81-runtime-and-textual-compatibility-contracts) for ownership, private hooks, recovery and pin requirements. | Recorded checks are grouped in [verification scope and regressions](#811-verification-scope-and-regressions). This dated entry is not a new full-suite or native-platform execution claim. |
 | VMx 3.23 compatibility and specialization | `vmx==3.23.0` from `uv.lock`; runtime requirement `vmx>=3.23.0,<4.0.0` | `FocusCoordinatorVM` delegates modal save/restore behavior to public `DiscriminatorVM.modal_open()` / `modal_close()`. `S3ConnectionFormVM` supplies complete field and model validation through `FormVMBuilder` at construction time. Athena drains public `AsyncRelayCommand.is_executing` admission state after cancellation and tracks the provider task behind nested command execution so shutdown waits for cancellation-resistant I/O. No VM reaches into VMx private fields. | Focus, Settings form, Athena query/results, VMx smoke, mypy, and lifecycle tests run against the locked package. The dated VMx 3.23 maintenance report records adopted and rejected candidates plus production-line metrics. |
 | Bounded AWS operational state | Botocore service contracts above plus internal provider-error taxonomy | EMR requests at most 50 applications or job runs per page; application discovery stops above 100 pages or 1,000 records, and bulk job-run discovery stops above 100 pages. User-driven Glue Catalog, Glue Jobs, Glue Crawlers, and EMR job-run collections stop at 1,000 items through a bounded VMx token-pager specialization. Athena history, saved-query, and context collections stop at 1,000 items, while result rows stop at 10,000, through an app-owned bounded snapshot pager that retains VMx commands. A visible, snapshot-stable safety-limit state replaces the ordinary load-more affordance when a ceiling ends pagination. Log discovery classifies only the run-relative suffix so user prefixes cannot impersonate worker markers. Recursive S3 deletion stops above 100 listing pages or 10,000 objects and reports how many objects were already removed. S3 `SlowDown` and `RequestLimitExceeded` responses map to `ThrottledError`; service availability and transport failures map to `ProviderUnreachableError`. | Exact request-shape and pager tests assert page size, page ceilings, collection ceilings, final-page clipping, refresh and snapshot preservation, visible truncation state, partial-delete diagnostics, repeated-token rejection, run-relative log classification, and throttling versus reachability behavior. |
 | Bounded local and cross-provider state | Internal `InMemoryFS` and `CrossFs` contracts | Demo objects are limited to 100 MiB each and 256 MiB in aggregate, and a directory listing fails closed above 10,000 entries. Recursive cross-provider copy and move traversals stop above 10,000 entries or 128 levels; owned staging data is cleaned after a limit failure. | In-memory filesystem boundary tests cover known-size and streamed writes, overwrite accounting, and listing ceilings. Cross-filesystem tests cover entry/depth rejection and stage cleanup. |
@@ -279,7 +291,7 @@ This section also records one *new* integration point rather than a moved pin: t
 
 | Integration point | Pinned version / ref | Consumed contract | Verification method |
 |---|---:|---|---|
-| Python runtime and AWS SDK graph | `aioboto3==15.5.0`, `aiobotocore==2.25.1`, `botocore==1.40.61`, `textual==8.2.8`, `vmx==3.23.0`, `reactivex==5.1.0`, `rich==15.0.0`, `keyring==25.7.0`, `tomli-w==1.2.0`, `platformdirs==4.11.10`, `sqlglot==30.18.0`, `anyio==4.15.1`, and `aiofiles==25.1.0` from `uv.lock` | Public runtime facades and locked Botocore models define the consumed APIs. The [runtime and Textual compatibility contracts](#81-runtime-and-textual-compatibility-contracts) below record private hooks, recovery behaviour, platform tradeoffs, and pin requirements. | Full unit, integration, snapshot, and E2E tiers; minimum-direct-dependency tests; import/layer checks; `tests/integration/test_app_blur_cleanup.py` pins the tooltip and mouse-capture teardown on `AppBlur` and the balanced realtime-animation count; `tests/unit/ui/test_paste_guard.py` reproduces the upstream wedge against the stock parser and pins the module-level parser name the swap depends on, and `tests/integration/test_paste_guard_recovery.py` drives split-marker bytes into a live app and asserts it still answers a key; `tests/unit/ui/test_terminal_protocol.py` reproduces both the upstream 2048 negotiation and the stale-mode pixel-coordinate collapse against the stock parser, pins the `SIGWINCH` gate, the single `SMOOTH_SCROLL` use site and the two indirect consumers of the branch it gates (`app.py` → `scrollbar.py`, and `_enable_mouse_pixels` → `\x1b[?1016h`) in the installed package, and asserts the default is settled before `App.run`; VMx compatibility regressions for command cancellation, retired pager generations, form validation, and modal restoration; source-derived Botocore operation and input-member tests. |
+| Python runtime and AWS SDK graph | `aioboto3==15.5.0`, `aiobotocore==2.25.1`, `botocore==1.40.61`, `textual==8.2.8`, `vmx==3.23.0`, `reactivex==5.1.0`, `rich==15.0.0`, `keyring==25.7.0`, `tomli-w==1.2.0`, `platformdirs==4.11.10`, `sqlglot==30.18.0`, `anyio==4.15.1`, and `aiofiles==25.1.0` from `uv.lock` | Public runtime facades and locked Botocore models define the consumed APIs. See [runtime and Textual compatibility contracts](#81-runtime-and-textual-compatibility-contracts) for ownership, private hooks, recovery and pin requirements. | Recorded checks are grouped in [verification scope and regressions](#811-verification-scope-and-regressions). This dated entry is not a new full-suite or native-platform execution claim. |
 | VMx 3.23 compatibility and specialization | `vmx==3.23.0` from `uv.lock`; runtime requirement `vmx>=3.23.0,<4.0.0` | `FocusCoordinatorVM` delegates modal save/restore behavior to public `DiscriminatorVM.modal_open()` / `modal_close()`. `S3ConnectionFormVM` supplies complete field and model validation through `FormVMBuilder` at construction time. Athena drains public `AsyncRelayCommand.is_executing` admission state after cancellation and tracks the provider task behind nested command execution so shutdown waits for cancellation-resistant I/O. No VM reaches into VMx private fields. | Focus, Settings form, Athena query/results, VMx smoke, mypy, and lifecycle tests run against the locked package. The dated VMx 3.23 maintenance report records adopted and rejected candidates plus production-line metrics. |
 | Bounded AWS operational state | Botocore service contracts above plus internal provider-error taxonomy | EMR requests at most 50 applications or job runs per page; application discovery stops above 100 pages or 1,000 records, and bulk job-run discovery stops above 100 pages. User-driven Glue Catalog, Glue Jobs, Glue Crawlers, and EMR job-run collections stop at 1,000 items through a bounded VMx token-pager specialization. Athena history, saved-query, and context collections stop at 1,000 items, while result rows stop at 10,000, through an app-owned bounded snapshot pager that retains VMx commands. A visible, snapshot-stable safety-limit state replaces the ordinary load-more affordance when a ceiling ends pagination. Log discovery classifies only the run-relative suffix so user prefixes cannot impersonate worker markers. Recursive S3 deletion stops above 100 listing pages or 10,000 objects and reports how many objects were already removed. S3 `SlowDown` and `RequestLimitExceeded` responses map to `ThrottledError`; service availability and transport failures map to `ProviderUnreachableError`. | Exact request-shape and pager tests assert page size, page ceilings, collection ceilings, final-page clipping, refresh and snapshot preservation, visible truncation state, partial-delete diagnostics, repeated-token rejection, run-relative log classification, and throttling versus reachability behavior. |
 | Bounded local and cross-provider state | Internal `InMemoryFS` and `CrossFs` contracts | Demo objects are limited to 100 MiB each and 256 MiB in aggregate, and a directory listing fails closed above 10,000 entries. Recursive cross-provider copy and move traversals stop above 10,000 entries or 128 levels; owned staging data is cleaned after a limit failure. | In-memory filesystem boundary tests cover known-size and streamed writes, overwrite accounting, and listing ceilings. Cross-filesystem tests cover entry/depth rejection and stage cleanup. |
@@ -407,6 +419,25 @@ It preserves cache capacities and attached entries.
 
 This adapter uses `DOMNode._query_one_cache` with `LRUCache.keys`, `get` and `discard`.
 Content lifecycle tests verify collection after replacement and host reset.
+
+
+#### 8.1.1. Verification scope and regressions
+
+The dated rows retain the dependency versions recorded for their respective passes.
+Later maintenance sections record subsequent pin changes.
+This inventory identifies the checks for these contracts; it does not claim that they all ran in the current pass.
+A local stub, source check or Pilot result does not establish native-platform or live AWS coverage.
+
+- **App blur:** `tests/integration/test_app_blur_cleanup.py` checks tooltip and mouse-capture cleanup,
+  including the balanced realtime-animation count.
+- **Paste recovery:** `tests/unit/ui/test_paste_guard.py` reproduces the stock parser wedge and checks its module-level parser binding.
+  `tests/integration/test_paste_guard_recovery.py` feeds split-marker bytes into a running app and verifies a subsequent key response.
+- **Terminal protocols:** `tests/unit/ui/test_terminal_protocol.py` covers stock resize negotiation and stale-mode pixel-coordinate collapse.
+  It checks the `SIGWINCH` gate, the single `SMOOTH_SCROLL` use site and its indirect scrollbar and mouse-pixel consumers.
+  It also verifies that the default is settled before `App.run`.
+- **VMx:** Compatibility regressions cover command cancellation, retired pager generations, form validation and modal restoration.
+- **SDK and broader tiers:** Source-derived Botocore tests check consumed operations and input members.
+  Full unit, integration, snapshot, E2E, minimum-direct-dependency and import/layer checks provide the broader verification inventory.
 
 
 ## 9. Known model gaps
@@ -638,7 +669,8 @@ This pass validates the lock, guards, builds, artifact contents and Twine metada
 The locked formatter is `ruff==0.17.0`. Official upstream tags and PyPI
 artifact hashes are checked before integration. The setup-uv update adds an
 optional architecture input; these workflows keep their existing inputs and
-`uv==0.11.19`.
+`uv==0.13.4`. Checkout commands require uv >= 0.13.4; locked development
+tooling requires pip >= 26.2.2. These floors include the emSign CA bundle fix.
 
 Workflow jobs retain least-privilege permissions and bounded timeouts. CI and release export every locked dependency group before pip-audit. Pages and wiki publication run only from `main`, including manual dispatch, so a branch-controlled checkout cannot receive the wiki deploy key. The wiki deploy key is checked before it is written. The Homebrew checkout does not persist its cross-repository token.
 
@@ -665,7 +697,7 @@ Errors consumed as `duckdb.HTTPException` with `.status_code`, and `duckdb.Inter
 
 Existing checks: Port unit tests use injected fake connections. The optional floor test under `tests/minimum_runtime/` uses a real engine for extension loading, settings, credential-secret preparation, and `SELECT 1`. It does not scan a real Iceberg table.
 
-Exact S3 boto operation ledger (16):
+Exact S3 boto operation ledger (18):
 
 ```text
 AbortMultipartUpload
@@ -675,13 +707,146 @@ CreateBucket
 CreateMultipartUpload
 DeleteObject
 DeleteObjects
+GetBucketVersioning
 GetObject
 GetObjectTagging
 HeadBucket
 HeadObject
 ListBuckets
 ListObjectsV2
+ListObjectVersions
 PutObject
 UploadPart
 UploadPartCopy
 ```
+
+
+**Exact historical S3 versions**
+
+`botocore==1.40.61`, S3 API `2006-03-01`; Textual `8.2.8`
+
+`ListObjectVersions` uses both key and version markers, filters exact keys and
+rejects repeated or missing continuation markers.
+Every selected-version HEAD, fallback HEAD, tagging and GET carries its exact
+`VersionId`, including literal `null`.
+Reads refuse changed observations and never fall back to current content.
+Delete markers have no file content; directory buckets are unsupported.
+
+Recovery binds supported content headers, user metadata and tags to one new key.
+Conditional PUT or multipart completion refuses replacement.
+Recovery never calls DeleteObject; cancellation drains unfinished upload cleanup
+and preserves published or uncertain destinations.
+The version-bearing transfer label cannot become a generic current-content retry.
+
+The palette action `pane.object_versions` has no default key.
+Captured pane ownership and browser generations guard read publication and
+confirmation. Accepted transfers use the shared runtime independently of modal lifetime.
+
+Checks include recorded SDK requests, error and cancellation boundaries,
+an isolated versioned Moto HTTP endpoint, and actual application keyboard flows.
+Moto 5.2.3 rejects explicit-version HEAD in never-versioned and suspended buckets;
+those HTTP combinations remain unverified. Unit request tests and enabled-bucket
+retained-null HTTP tests do not establish live AWS parity.
+
+**Reviewed recursive S3 folder uploads**
+
+`botocore==1.40.61`, S3 API `2006-03-01`; Textual `8.2.8`
+
+The separate `pane.upload_folder` workflow plans at most 10,000 entries and 128 levels, with no payload reads or mutations during review.
+Four workers publish objects independently. Empty directories and unsupported local entries produce no marker objects.
+Default publication uses `IfNoneMatch=*`; explicit replacement binds the reviewed ETag through `IfMatch`.
+These conditions apply to `PutObject` and `CompleteMultipartUpload`; unsupported endpoints fail without an unconditional fallback.
+
+Each attempt records publication certainty separately from cancellation and cleanup.
+Cancellation aborts only owned unfinished multipart uploads and never deletes published objects.
+Retry rechecks failed/unattempted objects, preserves prior destinations, and excludes successful or uncertain publications.
+Fresh pane and generation fences guard every unaccepted review; accepted work retains its captured providers independently of the modal.
+The diagnostic journal does not supply durable per-object History or Recovery records.
+
+Checks cover installed SDK request models, isolated Moto HTTP publication/cancellation, controlled races, and mounted application keyboard flows.
+These checks do not establish live AWS parity or native Windows/Linux behavior.
+
+**Reviewed one-way local-to-S3 sync**
+
+`botocore==1.40.61`, S3 API `2006-03-01`; Textual `8.2.8`
+
+`pane.sync_folder` applies literal relative-path filters before destination inspection.
+Default equality requires checked full-object SHA-256 for equal-sized files.
+S3 GET binds the reviewed ETag and available version; current-key reinspection follows complete reads and owned closure.
+The optional size/time comparison is explicitly heuristic, never verified content equality.
+Dry runs make no mutation requests and can incur GET, download, and KMS access costs.
+
+Immutable selected plans reuse the upload writer's conditional create/update requests and publication receipts.
+Synchronous native-control revisions and both confirmation boundaries guard admission.
+Fresh retries inspect only eligible previously selected paths, without discovering new files or pruning destination objects.
+An unchanged comparison can resolve remaining work while preserving a historical failed receipt.
+Published, uncertain, omitted, and started-canceled operations are excluded from automatic retry.
+
+Checks include controlled provider failures, installed SDK requests, isolated HTTP fixtures, and mounted application keyboard flows.
+Moto 5.2.3 ignores `IfMatch` on multipart completion.
+Unpatched HTTP controls cover creation, empty-object updates, and unchanged second runs.
+Separate test-server controls validate the serialized completion condition and its matching/mismatching outcomes.
+Those controls do not establish native Moto support or live AWS parity.
+Native Windows/Linux and live AWS remain unverified.
+
+## 17. EMR dashboard links
+
+`botocore==1.40.61`, EMR Serverless API `2021-07-13`
+
+`GetDashboardForJobRun` consumes `applicationId`, `jobRunId`, optional `attempt`,
+and explicit `accessSystemProfileLogs`. Both identifiers are required lowercase
+alphanumeric strings of 1–64 characters.
+
+An attempt is a positive integer;
+booleans are rejected. Omission selects the latest attempt. System profile logs
+require an explicit opt-in; the request sends `false` by default.
+The request uses the reviewed connection's session, region and existing EMR SDK config.
+
+The response supplies `url`, a string of 1–2048 characters. The
+[AWS API contract](https://docs.aws.amazon.com/emr-serverless/latest/APIReference/API_GetDashboardForJobRun.html)
+sets its validity to one hour after generation. Each accepted Open or Copy
+requests a new link. IAM requires `emr-serverless:GetDashboardForJobRun`.
+
+Admission requires HTTPS and a DNS subdomain of `amazonaws.com` or
+`amazonaws.com.cn`, with no credentials or port other than 443.
+Whitespace, control characters, backslashes and malformed percent escapes are
+refused. Valid paths, queries and fragments remain unchanged. Provider errors
+use fixed categories; private URL values do not enter diagnostics or saved state.
+
+`emr.dashboard.open` (`U`) and `emr.dashboard.copy` (`Alt+U`) open a review for
+the selected Spark/Hive run. Captured source, region, application, run and
+selection revision guard delivery. Cancellation or changed ownership prevents
+pending handoff. Already admitted browser or clipboard work drains for its
+original target; an OS request cannot be recalled.
+
+A successful browser return means dispatch was requested, not that a page loaded.
+Browser failure requests clipboard fallback only while the reviewed target remains current.
+Clipboard delivery requests defer to the existing native/terminal outcome feedback.
+Demo returns fresh synthetic URLs and disables native browser dispatch.
+
+Exact EMR Serverless boto operation ledger (6):
+
+```text
+ListApplications
+ListJobRuns
+GetJobRun
+GetDashboardForJobRun
+StartJobRun
+CancelJobRun
+```
+
+Contract tests compare this inventory with source calls and the installed SDK model.
+Provider tests check exact request fields, captured region, input/URL validation,
+error privacy and synthetic demo behavior. These controlled checks do not
+establish live AWS permissions, browser page load or native-platform delivery.
+
+## 18. Release publisher trust contract
+
+The manual release workflow pins `pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086` (`v1.14.3`, peeled commit).
+Both TestPyPI and PyPI publishing use this ref. Version 1.14.3 fixes
+[GHSA-5xjx-3w67-w9x9](https://github.com/advisories/GHSA-5xjx-3w67-w9x9),
+which affects the publisher's Sigstore trust chain in versions through 1.14.2.
+
+This pin changes the publishing dependency. It does not enable automatic
+release triggers or authorize a release. Publication remains subject to the
+owner's workflow and approval requirements in [Releasing](Releasing-aws-tui).

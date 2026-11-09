@@ -12,132 +12,177 @@
 7. [Inspect and query Glue tables through Athena](#7-inspect-and-query-glue-tables-through-athena)
 8. [Diagnose local setup and source access](#8-diagnose-local-setup-and-source-access)
 9. [Preview files with Quick Look](#9-preview-files-with-quick-look)
+10. [Save and open workspaces and bookmarks](#10-save-and-open-workspaces-and-bookmarks)
+11. [Watch selected jobs, queries and transfers](#11-watch-selected-jobs-queries-and-transfers)
 
 ---
 
 ## 1. Connect to and switch between data sources
 
-Walks through three setups people hit on day one:
-
-- **§1.1–§1.5** — connect to local Adobe S3Mock from scratch (the
-  canonical "first s3-compatible endpoint" walkthrough).
-- **§1.6** — jump between AWS profiles with one keystroke
-  (multi-account flows).
-- **§1.7** — run several `s3-compatible` endpoints side-by-side.
-- **§1.8** — open an exact source, service, or directory from the CLI.
-
-You have S3Mock running on `http://localhost:9000` with arbitrary test
-credentials `test / test`. The shipped harness creates the canonical
-`dev-s3` connection; the manual examples below use `s3mock-local`
-to show that connection names are user-defined.
+Use §1.1–§1.5 to connect to a local Adobe S3Mock endpoint. Later recipes cover
+AWS profiles (§1.6), multiple endpoints (§1.7), and exact CLI selection (§1.8).
+The local example uses synthetic credentials `test / test` and one connection
+named `s3mock-local`.
 
 ### 1.1. Start S3Mock (skip if already running)
 
-**Quickest path — dev seeded S3Mock** (recommended for first-time
-exploration; ships ~5 buckets and ~90 objects so you have content to
-navigate):
+The harness requires a **source checkout**, Git, Bash, Python 3.11–3.13,
+`uv` 0.13.4 or newer, and a running Docker daemon with Docker Compose v2.
+On Windows, run the shell scripts in a Bash environment that can access Docker.
+See [Installation](Installation) for the supported application setup.
+
+A standalone installation does not include `scripts/test-services/`.
+Use an existing checkout, or obtain one:
+
+```bash
+git clone https://github.com/thekaveh/aws-tui.git
+cd aws-tui
+uv sync --locked
+```
+
+Run this recipe's shell commands from that **checkout root**.
+Choose one startup method below. If a suitable endpoint already runs at
+`http://localhost:9000`, reuse it and skip startup and teardown.
+
+**Seeded harness:** first ensure port 9000 and the `aws-tui-dev-s3mock` /
+`aws-tui-dev-s3mock-init` container names are available for this recipe.
+The harness uses the named volume `aws-tui-dev-s3mock-data`; do not reuse
+another workload's resources.
 
 ```bash
 scripts/test-services/s3/up.sh
 ```
 
-This wraps `docker compose` + `seed.py` and prints the path to
-`scripts/test-services/s3/config-snippet.toml`; add that snippet to
-`<config-dir>/config.toml` to create `dev-s3`. Teardown is
-`scripts/test-services/s3/down.sh` (add `--purge` to wipe the data
-volume). See `scripts/test-services/README.md` for the seeded
-dataset and how to extend it.
+The script starts Docker Compose and seeds five buckets with sample objects.
+It prints a `dev-s3` config snippet but does **not** create an application
+connection. Ignore that paste-snippet instruction when following the Settings
+route below. Do not also add `dev-s3`.
+See [connection verification](#15-use-it) for the expected bucket listing.
 
-**Plain S3Mock** (no seed):
+**Alternative: unseeded container.** Use this instead of the seeded harness,
+with port 9000 and the container name below available:
 
 ```bash
-docker run --rm -d --name s3mock \
+docker run --rm -d --name aws-tui-cookbook-s3mock \
     -p 127.0.0.1:9000:9090 \
     adobe/s3mock:5.2.3@sha256:ab01a6946750f451ca215a47e91030695b260e4003b8a5a6201d25029b8fca92
 ```
 
-### 1.2. Store the credentials in the macOS Keychain (recommended)
+This endpoint starts empty. An empty bucket list is expected until you create
+test data outside aws-tui.
 
-The resolver expects two required keychain entries under ONE service name
-(matching the `credentials = "keychain:<service>"` value in
-`config.toml`): one account named `access_key_id` and one named
-`secret_access_key`. Temporary credentials may also provide an
-optional `session_token` account. So for a `keychain:s3mock-local`
-config entry:
+### 1.2. Choose one connection setup route
 
-```bash
-# service="s3mock-local", account="access_key_id"
-security add-generic-password \
-    -s s3mock-local -a access_key_id -w test
+Use **Settings (§1.3)** when a working OS keyring backend is available.
+It stores the test credentials and creates one connection.
+If the backend is unavailable, use the **static TOML alternative (§1.4)**.
 
-# service="s3mock-local", account="secret_access_key"
-security add-generic-password \
-    -s s3mock-local -a secret_access_key -w test
-
-# optional, only for temporary credentials
-security add-generic-password \
-    -s s3mock-local -a session_token -w '<session-token>'
-```
-
-(The Python `keyring` library aws-tui uses delegates to the macOS
-Keychain by default.)
+These are alternatives, not consecutive steps. Do not manually create macOS
+Keychain entries before using Settings. Do not append the static table after
+Settings saves the same connection. See
+[credential sources](Connections#2-credential-sources-for-s3-compatible-connections)
+for platform-independent storage behavior.
 
 ### 1.3. Add via the in-TUI Settings form
-Open Settings with `,`, add an S3-compatible connection, and fill the
-form:
 
-| Field | Value |
-|---|---|
-| Name | `s3mock-local` |
-| Endpoint URL | `http://localhost:9000` |
-| Region | `us-east-1` |
-| Access key ID | `test` |
-| Secret access key | `test` |
-| Session token | Optional; only for temporary credentials |
+1. Launch the checkout application:
+
+    ```bash
+    uv run aws-tui
+    ```
+
+2. Press `,` to open Settings.
+3. Choose **+ Add s3-compatible connection** and fill the form:
+
+    | Field | Value |
+    |---|---|
+    | Name | `s3mock-local` |
+    | Endpoint URL | `http://localhost:9000` |
+    | Region | `us-east-1` |
+    | Access key ID | `test` |
+    | Secret access key | `test` |
+    | Session token | Leave blank for these test credentials. |
+
+4. Choose **Save**. Wait for the form to close after successful persistence.
+5. Continue to §1.5. Saving in Settings does not select the connection.
 
 The form stores the secret fields in the OS keychain through `keyring` and
-persists only a `keychain:` reference in `config.toml`. New saves use the
-URL-escaped `aws-tui:connections/<url-escaped-name>` namespace; later edits
-alternate between the `aws-tui:connection-revisions/<url-escaped-name>/0` and
-`/1` services. The resulting entry is equivalent to the following shape:
+persists only a `keychain:` reference in `config.toml`.
+The following is an illustration of the saved entry, **not another block to
+append**:
 
 ```toml
 [connections.s3mock-local]
 kind = "s3-compatible"
 endpoint_url = "http://localhost:9000"
+region = "us-east-1"
 credentials = "keychain:aws-tui:connections/s3mock-local"
 force_path_style = true
-verify_tls = false              # http:// S3Mock -> no cert to verify
+verify_tls = true
 ```
 
+TLS verification remains enabled by default. This HTTP endpoint has no TLS
+certificate to validate. Use HTTPS for real remote credentials.
+Later Settings edits use bounded credential revision services; see
+[Connections](Connections#2-credential-sources-for-s3-compatible-connections).
+
 ### 1.4. Add by editing the file directly
-If you already have other connections, just append:
+
+Use this route **instead of §1.3**. It needs no keychain entries.
+The inline credentials below are public test values for a loopback service;
+do not use this pattern to store production secrets.
+
+1. Quit aws-tui before editing its configuration.
+2. Locate `<config-dir>/config.toml` using [platform paths](Supported-Platforms#1-quick-reference).
+3. Create the configuration directory and file if absent. Add the table below once, preserving other settings.
+4. If `connections.s3mock-local` already exists, edit that table instead of appending a duplicate.
 
 ```toml
 [connections.s3mock-local]
 kind = "s3-compatible"
 endpoint_url = "http://localhost:9000"
-credentials = "static"          # tells the resolver to use inline keys below
+region = "us-east-1"
+credentials = "static"
 access_key_id = "test"
 secret_access_key = "test"
 force_path_style = true
-verify_tls = false              # http:// S3Mock -> no cert to verify
+verify_tls = true
 ```
 
-For **multiple** S3-compatible services, just add more
-`[connections.<name>]` blocks — the `<name>` (e.g. `s3mock-local`,
-`r2-prod`, `b2-archive`) becomes the source identifier shown in
-the pane's bottom border (`s3-compatible · s3mock-local · localhost:9000`).
-**Region is optional in app configuration and is not displayed** for
-`s3-compatible` connections. Set the signing region required by your provider.
-The pane title shows `name · endpoint` instead.
+The application warns about inline credentials at startup.
+Continue to §1.5; do not also complete the Settings route.
+
+For multiple endpoints, use a different `[connections.<name>]` table for each
+connection; see §1.7. Region is optional in hand-edited S3-compatible entries.
+Set the signing region required by the provider.
+The pane title shows the connection name and endpoint.
 
 ### 1.5. Use it
+
+After either setup route, close any running instance and launch the exact
+connection from the checkout root:
+
 ```bash
-aws-tui
+uv run aws-tui --connection s3mock-local
 ```
 
-Then in-app, press `Shift+S` on the focused pane to **cycle
+A standalone-installed reader can instead run
+`aws-tui --connection s3mock-local` against the same application config.
+The seeded endpoint shows five `aws-tui-dev-*` buckets; the unseeded endpoint
+shows an empty list. A connection error is not an empty successful listing.
+
+When finished, quit aws-tui. Stop only the service you started for this recipe:
+
+- Seeded harness: run `scripts/test-services/s3/down.sh` from the checkout root.
+  It preserves the named data volume. Do not add `--purge` unless you intend
+  to delete that harness's data.
+- Unseeded container: run `docker stop aws-tui-cookbook-s3mock`.
+  Its `--rm` setting removes that container.
+- Reused endpoint: leave it running. Do not stop or purge shared resources.
+
+To switch sources while the application is running, use the controls below.
+
+In the app, press `Shift+S` on the focused pane to **cycle
 through every available source** — `local` → every TOML /
 auto-discovered connection → wrap. AWS profiles auto-discovered
 from `~/.aws/credentials` show up as
@@ -649,6 +694,7 @@ defines each Athena action and its resource types. This is the minimum Athena AP
       "athena:ListDataCatalogs",
       "athena:ListDatabases",
       "athena:ListTableMetadata",
+      "athena:GetTableMetadata",
       "athena:ListQueryExecutions",
       "athena:GetQueryExecution",
       "athena:BatchGetQueryExecution",
@@ -708,6 +754,7 @@ modes:
 
     `s3:GetObject` is
     also required to retrieve output and to browse the artifact through S3.
+    Original CSV export pins an observed object version when available and then requires `s3:GetObjectVersion` for that version.
     See
     [Work with query results and recent queries](https://docs.aws.amazon.com/athena/latest/ug/querying.html)
     and the AWS
@@ -1114,7 +1161,12 @@ complete metadata export tool.
 
 ### 7.4. Local row preview with DuckDB (Peek)
 
-The **Peek** tab previews rows of the selected Iceberg table by querying its S3 location directly with a local DuckDB engine. There is no Athena workgroup, query execution, or AWS query bill. It needs the optional `duckdb` extra
+The **Peek** tab previews rows of the selected Iceberg table by reading its S3 location with local DuckDB.
+It incurs no Athena query charge and needs no Athena workgroup or result-output location.
+These savings apply to the Peek scan.
+Loading **Snaps** or another metadata tab can still run an Athena query.
+
+Peek needs the optional `duckdb` extra
 (the [Git installation with the DuckDB extra](Installation#2-optional-extras)) and an AWS profile connection; it is not
 available on `s3-compatible` connections.
 
@@ -1132,14 +1184,33 @@ Without the extra installed, the tab is still present and selectable. Choosing i
 4. `↻` retries the current query, honoring the active snapshot pin and row
    limit.
 
+The row limit bounds returned rows, not S3 bytes read, requests or charges.
+Retry and load more can read S3 again.
+
 DuckDB resolves AWS credentials through a new `credential_chain` secret for every query.
 The secret specifies the selected connection's profile and region.
 DuckDB can read cached SSO credentials supplied by that profile.
 After `aws sso login` in another terminal, press `↻` to query with refreshed credentials.
 
-Queries run entirely on your machine. The engine reads S3 objects directly with whatever permissions your profile already grants on that bucket. It never touches Athena, a workgroup, or a query-result location. Thus, it incurs none of the costs or setup in §6 and §7.1.
+Local execution still reads remote S3 metadata and data objects.
+The selected profile needs `s3:GetObject` on those objects and `s3:ListBucket` for the required source bucket/prefix operations.
+Source objects encrypted with SSE-KMS also require authorized `kms:Decrypt` access to their key, including its key policy.
+See [S3 encryption permissions](https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingKMSEncryption.html).
 
-The one exception is setup, not querying. The first Peek query on a machine downloads DuckDB's `httpfs`, `aws`, and `iceberg` extensions from `extensions.duckdb.org`. It caches them under `~/.duckdb/`. On a host without egress to that domain, the first query fails until the cache is populated (see [Installation](Installation)). Forbidden, not-found, not-Iceberg, and expired-credential failures
+Keep the Glue permissions in [§5.1](#51-least-privilege-glue-permissions) to open the table.
+Athena or Lake Formation query grants alone do not authorize Peek's direct S3 reads.
+Peek uses the profile's credential chain; it does not obtain Lake Formation-vended credentials through Athena.
+
+Direct reads can incur S3 request, retrieval and data transfer charges; see [Amazon S3 pricing](https://aws.amazon.com/s3/pricing/).
+Applicable KMS charges are separate. Local execution does not make remote access free.
+
+Network access is required to S3 and any endpoints used by the profile's credential providers.
+Cached extensions avoid their download; they do not make source queries offline.
+
+The first Peek query on a machine downloads DuckDB's `httpfs`, `aws`, and `iceberg` extensions from `extensions.duckdb.org`.
+It caches them under `~/.duckdb/`.
+Without egress to that domain, the first query fails until compatible extensions are cached (see [Installation](Installation)).
+Forbidden, not-found, not-Iceberg, and expired-credential failures
 surface through the same placeholder styling as the six metadata tabs.
 
 ## 8. Diagnose local setup and source access
@@ -1225,6 +1296,9 @@ shows complete records from the prefix, including quoted multiline values.
 
 JSON and JSONL require the captured document to be complete and valid. Malformed or truncated documents fall back to raw, even when their prefix looks valid. This is a bounded preview, not full-file sampling.
 
+For JSONL, put each object on a separate LF or CRLF line. Unicode
+separators inside strings remain part of the value.
+
 Parquet uses bounded footer and column-range reads. Its footer is capped at
 512 KiB and selected chunks at 32 MiB of declared uncompressed data. These
 declarations do not impose a hard native-memory limit; decoding runs in a
@@ -1242,3 +1316,117 @@ Closing or replacing a preview cancels its work and drains owned resources.
 Local and S3 previews validate source identity before displaying results; a
 changed source shows `Preview cancelled: source changed`. Preview reads are
 read-only and never download the whole object for decoding.
+
+## 10. Save and open workspaces and bookmarks
+
+Use a workspace to return to a group of service selections and file locations.
+Use a bookmark to return to one destination. Configure its connections before
+opening a saved record on another installation.
+
+### 10.1. Save a workspace
+
+1. Select the required sources and destinations in the service pages.
+2. Press `Ctrl+K`, type `workspaces`, and press `Enter`.
+3. Type a name in the name field.
+4. Press `Tab` to reach **Save**, then press `Enter`.
+5. Press `Esc` to return to the current service.
+
+**Save** creates a new workspace with the current service and known navigation across visited
+sources, including both file panes. It does not capture SQL or running work.
+A duplicate name shows an error and preserves the existing record.
+
+### 10.2. Add and open a bookmark
+
+1. Navigate to the destination in its service page or focused file pane.
+2. Open **Workspaces and bookmarks** from the command palette.
+3. Press `Tab` until the list has focus, then select the parent workspace with `Up` or `Down`.
+4. Press `Tab` until the name field has focus, then enter the bookmark name.
+5. Press `Tab` to reach **Bookmark**, then press `Enter`.
+6. Press `Tab` until the list has focus.
+7. Select its indented bookmark row and press `Enter` to open it.
+
+A file bookmark replaces the focused file pane when the file manager is open.
+The other pane keeps its source and location. From another service, the file
+manager opens the bookmark on the left and retains the last known right-pane
+destination. An unavailable right-pane destination does not block the bookmark.
+
+AWS bookmarks apply their destination through the service's validated selectors.
+They do not open the parent workspace's other destinations.
+
+### 10.3. Open and manage saved navigation
+
+1. Open **Workspaces and bookmarks** from the command palette.
+2. Press `Tab` until the list has focus.
+3. Select a workspace row with `Up` or `Down`.
+4. Press `Tab` to reach **Open**, then press `Enter`.
+
+Opening a workspace validates its saved sources and resources before switching
+pages. Queries, jobs, transfers and mutations are never replayed. Finish active
+operations first. Athena can ask for confirmation before replacing edited SQL.
+
+To rename a record, select it, enter a new name, and activate **Rename**.
+Rename changes only the name; it does not capture new navigation.
+To remove it, activate **Delete** and confirm. Deleting a workspace also removes
+its bookmarks; deleting a bookmark preserves its parent. **Refresh** reloads
+changes made by another process. `Esc` closes the manager.
+
+A missing connection or resource leaves the current page usable. Correct the
+connection or select an available destination before saving a replacement.
+Malformed and unsupported libraries show an error without overwriting the file.
+See [Configuration](Configuration-Reference#6-workspaces-and-bookmarks) for storage and limits.
+
+## 11. Watch selected jobs, queries and transfers
+
+Use **Scoped overview** to check selected work without visiting each service page.
+The overview shows the configured connection, profile and region. It does not discover an AWS account or inventory resources.
+
+1. Select an Athena workgroup, Glue job or crawler, or EMR Serverless application on its service page.
+2. Open the command palette with `Ctrl+K` or `:`. Choose **Scoped overview**.
+3. Select **Add current scope**. This adds a watch without fetching data.
+4. Select **Refresh all** to read the watched scopes.
+5. Use arrow keys to select a source or entry. Use `Tab` to reach its controls.
+6. Select **Retry source** to refresh only the selected section, or **Remove scope** to stop watching it.
+7. Select an entry and press `Enter`, or choose **Open detail**, to inspect its existing detail view.
+8. Press `Esc` to close the overview and cancel its refreshes.
+
+Choose **Scoped overview** from S3 to add this session's transfers.
+These include all connections, with at most 100 finished transfers retained.
+The display shows at most 100 active transfers separately and labels any truncation.
+Use [Transfer history and recovery](#4-inspect-transfer-history-and-recovery-after-a-restart) for durable history.
+
+Watches remain available when you reopen the overview under the same source, including after service navigation.
+Changing the resolved source or its configuration clears those watches. Watches do not survive application exit.
+If no resource is selected, **Add current scope** is unavailable. The demo supports session transfers only.
+
+### 11.1. Read status and refresh limits
+
+Refresh is manual; the overview has no background timer.
+Each section shows its refresh state and last successful refresh.
+A failed refresh keeps previous data marked **STALE**. Other sections remain usable.
+Source changes disable old controls and ask you to reopen the overview.
+
+The overview accepts eight watches and refreshes at most two scopes concurrently.
+Each AWS watch reads one page of up to 25 entries, or one named crawler.
+A continuation token or oversized response produces a visible first-page limit. The overview never fetches another page automatically.
+
+Each watch admits at most two service API calls; **Refresh all** admits at most 16.
+The existing six-attempt SDK policy permits at most 96 service attempts for that refresh.
+These limits exclude credential-provider traffic used by normal AWS authentication.
+
+Entries retain native statuses and labelled timestamps, grouped as active, failed or other.
+A crawler's current state is separate from its last crawl status.
+Athena free-form error reasons are omitted because they can contain SQL; available native error codes remain visible.
+No SQL, query results, job arguments or raw service responses are stored in the overview.
+
+### 11.2. Open exact detail safely
+
+Detail navigation retains the original connection, region, resource and execution or run identifier.
+It uses the service's normal selectors, with at most 64 **Load more** calls after each initial page.
+The service's own limits still apply. Missing, denied or capped destinations leave your current page intact.
+
+Opening detail submits or cancels no work and fetches no query results or logs automatically.
+Finish active operations before opening AWS detail. Confirm replacement of modified Athena SQL when prompted.
+If your input changes during preparation, the overview retains the current page.
+
+Transfer entries reveal the exact retained session card, including cards whose normal display period has expired.
+Press `Esc` from the card to restore normal expiration. Evicted transfers cannot be opened from the overview.

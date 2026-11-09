@@ -2,17 +2,11 @@
 
 Use the default shortcuts below or customize them in
 `<config-dir>/config.toml`. Only actions with registered handlers receive live
-bindings; the reference identifies deferred actions.
+bindings.
 
 The cross-platform defaults avoid F-keys and terminal-specific command
 modifiers. They are letter-driven, with the command palette (`:` or `Ctrl+K`)
 as the universal escape hatch.
-
-> **Wiring status:** rows below tagged `(deferred)` are
-> declared in `KeymapStore.DEFAULT_BINDINGS` but the matching
-> `action_*` handler has not yet been added to `AwsTuiApp`. They
-> remain valid action IDs, but `BindingResolver` leaves them unbound
-> until the matching handler ships.
 
 ## 1. Default bindings
 
@@ -51,10 +45,10 @@ explicit meaning.
 | Action | Default | Notes |
 |---|---|---|
 | Copy across panes | `c` | Streams through `CrossFsCopy`, shows confirm modal |
-| Move across panes | `pane.move` action — *(deferred)* | The move handler is not yet wired in `AwsTuiApp`. The always-visible navigation rail does not claim `m`, so the key remains available when move wiring lands. |
+| Move across panes | `m` | Review captured entries, both connections and destination; stop on conflict without replacement |
 | Delete (with confirm) | `d` | Confirm modal; destructive ops always ask |
-| New folder | `pane.new` action — *(deferred)* | No handler wired in v0.8.x |
-| Rename in place | `pane.move` action — *(deferred)* | Bundled into the move handler; not wired |
+| New folder | `n` | Enter a basename, then confirm the focused directory; S3 bucket creation is unsupported |
+| Rename in place | `m`, then **Rename** | Available for one marked entry or the cursor row; enter a basename, then confirm |
 | Refresh pane | `r` | |
 | Copy cursor entry path | `p` | Copies the full path of the entry under the cursor. Also listed in the command palette as **Copy cursor entry path**. |
 | Copy pane path | `P` (`shift+p`) | Copies the pane's current directory path; the pane's top border is also a click target. Also listed in the command palette as **Copy pane path**. |
@@ -64,11 +58,14 @@ explicit meaning.
 | Action | Default | Notes |
 |---|---|---|
 | Transfer history and recovery | `Ctrl+T` | `app.transfer_history`; also available from the Transfers overlay and palette, including empty history |
+| Focus active transfers | Unbound | Choose **Focus active transfers** from the command palette; use Tab/Shift+Tab to choose a control, Enter/Space to activate, and Escape to return to the service. |
 | S3 object details | `Ctrl+O` | Read-only current S3 object properties; Copy / Ctrl+C copies the full selected field |
 | Quick Look | `Space` | In normal file-pane mode, previews CSV/JSON/JSONL tables and Parquet schema/sample; `r` toggles the cached raw 64 KiB prefix, `Up`/`Down` and `Left`/`Right` scroll, and `Esc`/`Space` close; multi-select toggles its mark |
 | Fuzzy find | `Ctrl+P` | Find and select a loaded entry |
 | Filter pane | `/` | Edit the loaded name filter live |
 | Command palette | `:` / `Ctrl+K` | Opens the fuzzy app-command palette |
+| Workspaces and bookmarks | Unbound | Choose from the command palette; Tab selects Save/Open/Rename/Delete, Enter applies, Esc closes |
+| Scoped overview | Unbound | Watch selected jobs, queries, crawlers and session transfers; refresh manually and open an existing detail view |
 | Theme picker (modal) | `t` | |
 | Cycle to next theme (no modal) | `Shift+T` (`T`) | |
 | Help overlay | `?` | |
@@ -80,10 +77,8 @@ explicit meaning.
 | Open Settings | `,` (comma) | Opens the in-app Settings nav page directly. Equivalent to arrow-keying down to the Settings row in the rail and pressing `Enter`. |
 | Switch source | `Shift+S` (`S`) | On S3, cycles the focused pane through `local` and resolver-ordered configured sources. On single-context AWS services such as EMR, Glue, and Athena, rebuilds the current service under the next supported AWS profile. |
 
-> **Nav-menu visibility:** the left rail is always visible at a single
-> fixed width and shows text labels (Settings is docked at the bottom with its
-> settings icon). The former `m`-key collapse/expand toggle was dropped because there is no longer a collapsed mode to toggle into.
-> `BindingResolver` does not emit `m` because the deferred `pane.move` action has no registered handler (§1.3).
+The service rail is always visible. Settings appears at its bottom.
+`m` opens the file-manager move and rename review (§1.3).
 
 ### 1.6. Connection and Authentication
 
@@ -132,8 +127,12 @@ focused editable widget can consume text first.
 | Cycle next application | `Shift+A` | Cycles to the next EMR application without opening the picker. `Shift+S` remains available to switch the EMR page to the next configured AWS profile. |
 | State filter chips | `1` `2` `3` `4` `5` | Multi-select toggles, one chip per state in this key order: `SUCCESS` / `RUNNING` / `PENDING` / `FAILED` / `CANCELLED`. Source of truth: ``_KEY_TO_STATE`` in ``ui/widgets/emr_serverless/job_runs_pane.py``. The transient pre-terminal states `SUBMITTED` / `SCHEDULED` / `QUEUED` / `CANCELLING` are NOT chip-filterable — they always render (they're members of the initial all-on default filter set and have no toggle key). |
 | Cursor up / down | `↑` `↓` (also `k` / `j`) | Moves the LEFT-pane row cursor; master-detail follows the cursor (the RIGHT pane re-loads on every cursor move, not only on `Enter`). |
+| Scroll run details | `↑` / `↓`, `k` / `j`, `PageUp` / `PageDown`, `Home` / `End` | Focus detail with `Tab` from runs. Scroll lines, pages, or to the content boundaries without changing the selected run. |
 | Select run (explicit) | `Enter` | Re-emits `RunSelected` for the cursor row. |
 | Refresh | `r` | Forces an immediate poll on the active pane (apps if LEFT focused on the picker, runs if LEFT focused on the runs list, detail if RIGHT focused). |
+| Open EMR dashboard | `U` (`Shift+U`) | `emr.dashboard.open`: review the selected Spark/Hive run and options, then choose Open or Copy. |
+| Copy EMR dashboard link | `Alt+U` | `emr.dashboard.copy`: open the same review with Copy focused; fetch a fresh link after acceptance. |
+| New Spark job | `Shift+N` (`N`) | `emr.new_job`: open a blank edit/review form for the selected Spark application, including applications with no runs |
 | Cancel selected job run | `x` | `emr.cancel`: danger confirmation names the exact source, application and run; starts on Keep running. Request cancellation is available only for SUBMITTED, PENDING, SCHEDULED, QUEUED and RUNNING, while idle. Requires `emr-serverless:CancelJobRun`. Acknowledgement leaves cached state untouched; existing polling observes CANCELLING/CANCELLED. The Commands hint and palette use the same action. |
 | Clone selected job run | `c` | Opens the Spark clone form from the focused run. Edit arguments, Spark parameters and advanced settings as JSON, choose Review, inspect source identity and changes, then Submit. Enter in a single-line field opens review; Tab reaches the fixed footer. Unsupported drivers are refused. Escape closes the form; it does not cancel an AWS job already submitted. |
 | Cycle pane focus | `Tab` / `Shift+Tab` | 6-slot cycle: nav rail → source selector → application selector → runs pane → detail pane → logs pane → nav rail. |
@@ -146,6 +145,10 @@ focused editable widget can consume text first.
 | Open log filter modal | `f` | Edit regex patterns, toggle "Show all" or "Match case"; ``Apply`` re-fetches S3; CloudWatch filters retained loaded data without a request. |
 | Reset log filter | `Shift+F` | Clears the logs filter and returns to the default log view. |
 | Scroll log lines up / down | `↑` `↓` (also `k` / `j`) | Navigate the loaded log line view (when RIGHT-logs pane is focused). |
+
+Both dashboard actions appear in Help and the command palette with their resolved
+shortcuts. See [dashboard review and delivery](EMR-Serverless#23-open-or-copy-a-dashboard-link)
+for attempts, system profile logs, expiry, permissions and clipboard outcomes.
 
 > **Right-pane refresh note:** `r` refreshes the currently focused
 > right-side surface: detail focus reloads the selected job-run detail;
@@ -179,6 +182,7 @@ same size.
 | Open selected table location in S3 | `:` / `Ctrl+K`, then **Open table location in S3** | `glue.open_s3_location` is palette-only and absent from `KeymapStore.DEFAULT_BINDINGS`. It preserves the exact Glue connection name and region; malformed or missing locations do not navigate. |
 | Query selected table in Athena | `Shift+Q` (`Q`) or `:` / `Ctrl+K`, then **Query table in Athena** | Runs `glue.query_in_athena` for a visible selected Glue table. It opens Athena, resolves the exact catalog/database request context, and prefills the quoted `SELECT * FROM "database"."table" LIMIT 5`; it does not execute the query. |
 | Query selected Iceberg snapshot in Athena | `Shift+V` (`V`), `:` / `Ctrl+K`, then **Query Iceberg snapshot in Athena**, or the Iceberg time-travel button | Runs `glue.time_travel_in_athena` only for a visible selected snapshot on the Snapshots tab. It opens Athena with the same exact source and bounded SQL plus `FOR VERSION AS OF <snapshot-id>` before `LIMIT 5`; it does not execute the query. |
+| Explain Iceberg metadata or compare snapshots | **Info**, or `:` / `Ctrl+K`, then **Explain Iceberg metadata or compare snapshots** | Uses loaded metadata. See [snapshot comparison and current observations](AWS-Glue-and-Iceberg-Metadata#31-explain-metadata-and-compare-snapshots) for selection, units and limits. |
 
 `Ctrl+G` is reserved by `glue.compare_tables` in the default keymap. If an existing configuration assigns it to another action, explicitly disable `"glue.compare_tables" = []` or remap that action. For example, remap it to `"alt+g"` in `[keybindings]`. Otherwise the existing collision validator rejects the overlay. The comparison remains available in the command palette when unbound.
 
@@ -195,7 +199,7 @@ Glue's forward focus order is:
 - **Crawlers:** Source, Crawler state, view tabs, crawlers, crawler detail, and
     the navigation rail.
 
-Disabled Iceberg load-more/retry/time-travel controls are omitted. `Shift+Tab`
+Disabled Iceberg Info/load-more/retry/time-travel controls are omitted. `Shift+Tab`
 walks the same active ring in reverse.
 
 ### 1.10. Amazon Athena
@@ -215,32 +219,47 @@ focused soft fill, and single keyboard focus stop as Glue.
 | Choose workgroup / catalog / database | `Shift+W` / `Shift+C` / `Shift+D` | Runs `athena.choose_workgroup`, `athena.choose_catalog`, or `athena.choose_database` and opens the corresponding selector. |
 | Execute editor SQL | `Ctrl+Enter` | Runs `athena.execute` only after the local read-only SQL validation succeeds. |
 | Stop query | `Esc` | Runs `athena.cancel`; Stop interrupts query submission or stops the active app-owned execution. |
+| SQL authoring menu | `Alt+E` | `athena.sql_authoring`; completion, formatting, local files, and local snippets. |
+| Complete at cursor | `Ctrl+Space` | `athena.complete`; inserts the selected current-context suggestion. |
+| Format SQL layout | `Ctrl+Alt+F` | `athena.format_sql`; an explicit, undoable layout edit. |
+| Open local SQL file | `Ctrl+Alt+O` | `athena.open_sql`; bounded UTF-8 `.sql` load with modified-document confirmation. |
+| Save SQL file | `Ctrl+Alt+S` | `athena.save_sql`; saves the current path or asks for one. |
+| Save SQL file as | `Ctrl+Alt+Shift+S` | `athena.save_sql_as`; chooses a path and confirms overwrites. |
+| Insert / save local snippet | SQL menu or command palette | `athena.insert_snippet` / `athena.save_snippet`; remappable, with no default key. |
 | Load more result rows | `l` | Runs `athena.load_more` when the selected result has another page. |
 | Inspect selected cell | `Alt+Enter` | `athena.inspect_cell`; complete read-only value; Escape/Close restores the cell. |
 | Copy selected cell / row as JSON | `Alt+C` / `Alt+Shift+C` | `athena.copy_cell` / `athena.copy_row`; original values, null and empty distinguished. |
 | Filter loaded results | `Alt+F` | `athena.filter_results`; literal case-insensitive substring; Apply, Clear, Cancel. |
 | Sort selected column | `Alt+S` | `athena.sort_results`; ascending → descending → loaded order; lexical strings, null last. |
 | Reset local result controls | `Alt+R` | `athena.reset_results`; clears filter and sort. |
+| Export result rows to a local file | `Alt+X` | `athena.export_results`; review loaded-view or complete-execution CSV/JSON, or the original AWS CSV artifact. |
 | Switch AWS source | `Shift+S` | Runs `app.swap_source` and rebuilds Athena under the next resolver-ordered supported AWS profile and region. The bordered **Source** selector can instead choose an exact source. |
 | Insert copied table reference | `i` | Runs `athena.insert_table_ref`, selecting Query when needed and inserting at the editor cursor or replacing its active selection. It refuses a copied connection/region that differs from Athena's active source and leaves both editor and typed clipboard unchanged. It never switches profiles because that could discard unrelated editor state. |
 | Open result artifact in S3 | `:` / `Ctrl+K`, then **Open Athena result in S3** | `athena.open_result_location` is palette-only and absent from `KeymapStore.DEFAULT_BINDINGS`; it validates the successful execution's exact connection, region, and S3 URI before navigating. |
 | Open query table in Glue | `:` / `Ctrl+K`, then **Open query table in Glue** | `athena.open_in_glue` is palette-only and works only when the current read-only SQL resolves to one visible table. |
 
-Athena's forward focus order starts with Source, Workgroup, its enabled load-more button, Catalog, and its enabled load-more button. It continues with Database, its enabled load-more button, view tabs, the active view's controls, and the navigation rail. The
+Athena's forward focus order starts with Source, Workgroup, its enabled load-more button, Catalog, and its enabled load-more button.
+Database and its enabled load-more button follow.
+On Query, available Table and load-more controls precede the view tabs.
+The active view's controls and navigation rail follow the tabs. The
 Query view lays out Query controls above the Query editor, then Execution
 detail. The active-view controls are:
 
-- **Query:** editor, enabled Execute, enabled Cancel, query detail.
+- **Query:** editor, enabled Run, enabled Stop, enabled Drafts, SQL, query status, execution detail.
 - **History:** history list, enabled Load more, enabled Results, history detail.
-- **Results:** results table, enabled Load more.
+- **Results:** results table, enabled Load more, enabled Export.
 - **Saved:** named queries, enabled named-query Load more, prepared statements,
   enabled prepared-statement Load more, saved-query detail, enabled Open in
   editor.
 
 Unavailable buttons are omitted, and `Shift+Tab` is the exact reverse order.
-The six result actions appear with configured keys in Help and the Athena
-command palette. See [loaded result semantics](Amazon-Athena#7-inspect-and-control-loaded-results)
+Result actions appear with configured keys in Help and the Athena
+command palette. See [loaded result semantics](Amazon-Athena#5-inspect-and-control-loaded-results)
 for JSON encoding, paging scope, reset behavior, and clipboard limitations.
+
+SQL authoring actions also appear in Help and the command palette with configured keys.
+Use the SQL menu if your terminal cannot distinguish a shortcut.
+See [SQL authoring](Amazon-Athena#2-author-sql-and-use-local-files) for file, completion, snippet, and undo behavior.
 
 Bare printable bindings, including `i`, `W`, `C`, and `D`, are deliberately
 non-priority: a focused Athena editor receives them as text. Use the command
@@ -260,6 +279,9 @@ A binding can be a single keystroke or a list of fallback keystrokes:
 "app.cycle_theme" = "T"
 "app.swap_source" = "S"
 "emr.next_application" = "A"
+"emr.new_job" = "N"
+"emr.dashboard.open" = "U"
+"emr.dashboard.copy" = "alt+U"
 "emr.cancel" = "x"
 "glue.catalog" = "1"
 "glue.jobs" = "2"
@@ -292,10 +314,19 @@ A binding can be a single keystroke or a list of fallback keystrokes:
 The default map is declared in `infra/keymap_store.py`. At composition
 time, aws-tui validates the overlay and `BindingResolver` installs keys
 only for registered actions. Unknown action IDs are logged and the app
-continues with the default keymap so a typo does not crash startup. The new `pane.object_details` action defaults to `ctrl+o`.
+continues with the default keymap so a typo does not crash startup.
 
-Existing custom keybinding overlays inherit this default. If an existing action already uses `ctrl+o`, move that action or remap `"pane.object_details" = "ctrl+i"` in `[keybindings]`. This avoids a collision. The named **S3 object details** palette
-entry follows the same focused-row and read-only guards.
+S3 object details defaults to `Ctrl+O`. To preserve an existing `Ctrl+O`
+shortcut, set `"pane.object_details" = "ctrl+e"` in `[keybindings]`.
+`Ctrl+E` is unused by the default map and has a distinct ANSI byte from `Tab`.
+Choose another unused key if your overlay already uses `Ctrl+E`.
+The named **S3 object details** palette entry keeps the same focused-row and
+read-only guards.
+
+Traditional ANSI input does not distinguish `Ctrl+I` from `Tab`, `Ctrl+H`
+from `Backspace`, or `Ctrl+M` from `Enter`. Enhanced keyboard protocols can
+distinguish them. Collision validation compares key names and does not detect
+these byte aliases. Test custom shortcuts in your terminal.
 
 For example, use `"pane.copy" = "ctrl+y"` to move pane copy without
 claiming bare `y`, which is reserved by `glue.copy_table_ref`.
@@ -304,7 +335,7 @@ The bindings that are wired today include:
 
 - `q`, `Ctrl+C`, `Tab` / `Shift+Tab`, `↑/↓` (and `j/k`), `Enter`, `Backspace`, `left`, `→`.
 - `r`, `a`, `?`, `:`, `t`, `T`, `,` (comma → Settings), `c`, `d`, `x`.
-- `S` (Shift+S), `A` (Shift+A), Glue `1` / `2` / `3`, Athena `1` / `2` / `3` / `4`.
+- `U` (Shift+U), `Alt+U`, `S` (Shift+S), `A` (Shift+A), Glue `1` / `2` / `3`, Athena `1` / `2` / `3` / `4`.
 - `F`, `G`, `y`, `Q`, `W`, `C`, `D`, `i`, `V`, `Ctrl+Enter`, `Esc`, `l`, `p`, `P` (Shift+P), `Space`, `f`, `Shift+↑`, and `Shift+↓`.
 
 ### 2.1. Migrating custom x bindings
@@ -340,8 +371,8 @@ Custom keybindings replace defaults, for example:
 
 ```toml
 [keybindings]
-"emr.logs.source" = ["ctrl+alt+s"]
-"emr.logs.follow" = ["ctrl+h"]
+"emr.logs.source" = ["ctrl+f"]
+"emr.logs.follow" = ["ctrl+n"]
 ```
 
 Choose keys unused by the rest of your overlay. Existing collision validation
@@ -352,16 +383,17 @@ for source states, limits, late-arrival behavior and credential recovery.
 ## 3. Action IDs
 
 The `wired?` column marks whether `AwsTuiApp` currently registers a
-matching `ActionRegistry` handler. `(deferred)` rows are valid action
-IDs you can overlay ahead of time; `BindingResolver` leaves them
-unbound until a handler ships.
+matching `ActionRegistry` handler. Use these IDs in your keybinding overrides.
 
 | Action ID | Default key | Wired? | What it does |
 |---|---|---|---|
 | `app.quit` | `q` / `ctrl+c` | yes | Graceful shutdown |
 | `app.open_settings` | `,` | yes | Open the Settings navigation page |
 | `app.transfer_history` | `ctrl+t` | yes | Transfer history and recovery |
+| `app.focus_transfers` | none (`Unbound`) | yes | Focus active transfer controls from the palette; configurable in `[keybindings]` |
 | `app.command_palette` | `:` / `ctrl+k` | yes | Open the command palette |
+| `app.workspaces` | none (palette only) | yes | Manage saved navigation workspaces and bookmarks; no configurable binding |
+| `app.overview` | none (palette only) | yes | Open the read-only scoped overview; no configurable binding |
 | `app.help` | `?` | yes | Help overlay |
 | `app.themes` | `t` | yes | Open theme picker modal |
 | `app.cycle_theme` | `T` (`shift+t`) | yes | Cycle to next theme without opening the modal |
@@ -377,6 +409,9 @@ unbound until a handler ships.
 | `pane.mark_down` | `shift+down` | yes | Extend the marked selection downward |
 | `pane.switch_focus` | `tab` | yes | Cycle the active page's focus ring |
 | `pane.switch_focus_back` | `shift+tab` | yes | Cycle the active page's focus ring in reverse |
+| `pane.object_versions` | *(none)* | yes | Palette: **S3 object versions**; inspect/download exact historical content or recover to a different new key |
+| `pane.upload_folder` | *(none)* | yes | Palette: **Upload folder to S3**; review a selected local tree before per-object upload to the opposite S3 pane |
+| `pane.sync_folder` | none (palette only; not remappable) | yes | Palette: **Sync folder to S3**; compare a selected local tree, omit operations with Space, and confirm conditional creates/updates |
 | `pane.object_details` | `ctrl+o` | yes | Inspect current S3 object properties without content download or mutation |
 | `pane.quick_look` | `space` (normal mode) | yes | Preview bounded structured content and cache a raw prefix of at most 64 KiB |
 | `pane.filter` | `/` | yes | Local loaded-name filter |
@@ -387,9 +422,9 @@ unbound until a handler ships.
 | `pane.clear_selection` | `u` | yes | Clear all marks, including hidden rows, and retain mode |
 | `pane.exit_multiselect` | `ctrl+v` | yes | Clear marks and exit mode; yield to editor paste |
 | `pane.copy` | `c` | yes | Copy marked entries to other pane |
-| `pane.move` | `m` | *(deferred)* | Move marked entries (or rename one); the always-visible navigation rail leaves `m` available when the wiring lands. |
+| `pane.move` | `m` | yes | Review a move to the opposite pane, or rename one captured entry |
 | `pane.delete` | `d` | yes | Delete marked entries (confirms) |
-| `pane.new` | `n` | *(deferred)* | New folder / bucket |
+| `pane.new` | `n` | yes | Review creation of a folder in the focused directory; cannot create buckets |
 | `pane.refresh` | `r` | yes | Re-run `provider.list()` |
 | `pane.copy_entry_path` | `p` | yes | Copy the cursor entry's full path to the clipboard; keyed and palette-visible (**Copy cursor entry path**, file manager only) |
 | `pane.copy_path` | `P` (`shift+p`) | yes | Copy the pane's current path to the clipboard; keyed and palette-visible (**Copy pane path**, file manager only) |
@@ -397,6 +432,9 @@ unbound until a handler ships.
 | `emr.next_application` | `A` (`shift+a`) | yes | Cycle to the next EMR application |
 | `emr.cancel` | `x` (when EMR page mounted) | yes | Confirm the exact selected active run before requesting cancellation; never retries automatically. |
 | `emr.clone` | `c` (when EMR page mounted) | yes | Open the EMR clone-job-run modal pre-filled from the focused run. |
+| `emr.dashboard.open` | `U` (`shift+u`) | yes | Review the selected Spark/Hive run before requesting a fresh browser link |
+| `emr.dashboard.copy` | `alt+U` | yes | Review the selected Spark/Hive run before requesting fresh-link clipboard delivery |
+| `emr.new_job` | `N` (`shift+n`) | yes | Review a new Spark job for the selected application; no source run is required |
 | `emr.logs.source` | `ctrl+s` (when EMR logs pane focused) | yes | Cycle configured S3/CloudWatch log destinations |
 | `emr.logs.follow` | `ctrl+alt+l` (when EMR logs pane focused) | yes | Start/stop following the selected CloudWatch stream |
 | `emr.logs.filter` | `f` (when EMR logs pane focused) | yes | Open the EMR logs filter modal |
@@ -411,6 +449,7 @@ unbound until a handler ships.
 | `glue.query_in_athena` | `Q` (`shift+q`) | yes | Open the selected Glue table in Athena and prefill exact quoted `SELECT * ... LIMIT 5` SQL without executing it |
 | `glue.time_travel_in_athena` | `V` (`shift+v`) | yes | Open the selected visible Iceberg snapshot in Athena and prefill exact bounded `FOR VERSION AS OF` SQL without executing it |
 | `glue.load_more` | `l` | yes | Fetch the next page for the focused Glue list |
+| `glue.iceberg_info` | none (button or command palette) | yes | Explain loaded metadata, pin snapshot A and compare it with selected B without another query |
 | `athena.query` | `1` | yes | Select the Athena Query view |
 | `athena.history` | `2` | yes | Select the Athena History view |
 | `athena.results` | `3` | yes | Select the Athena Results view |
@@ -421,8 +460,17 @@ unbound until a handler ships.
 | `athena.insert_table_ref` | `i` | yes | Insert the same-source typed table clipboard value into the query editor |
 | `athena.execute` | `ctrl+enter` | yes | Submit validated, read-only editor SQL |
 | `athena.cancel` | `escape` | yes | Stop interrupts query submission or stops an active app-owned Athena execution |
+| `athena.sql_authoring` | `alt+e` | yes | Open the SQL authoring menu |
+| `athena.complete` | `ctrl+space` | yes | Offer bounded current-context suggestions at the cursor |
+| `athena.format_sql` | `ctrl+alt+f` | yes | Format SQL as an undoable layout edit |
+| `athena.open_sql` | `ctrl+alt+o` | yes | Open a local UTF-8 SQL file |
+| `athena.save_sql` | `ctrl+alt+s` | yes | Save to the current or chosen local path |
+| `athena.save_sql_as` | `ctrl+alt+shift+s` | yes | Save to another local path |
+| `athena.insert_snippet` | none (`Unbound`) | yes | Insert a named local snippet at the cursor |
+| `athena.save_snippet` | none (`Unbound`) | yes | Store current SQL in the local snippet library |
 | `athena.load_more` | `l` | yes | Fetch the next available result page |
 | `athena.inspect_cell` | `alt+enter` | yes | Inspect complete original selected cell |
+| `athena.export_results` | `alt+x` | yes | Review and export loaded or complete results to a local file |
 | `athena.copy_cell` | `alt+c` | yes | Copy original selected cell as JSON |
 | `athena.copy_row` | `alt+shift+c` | yes | Copy selected row as a JSON array |
 | `athena.filter_results` | `alt+f` | yes | Filter already loaded rows literally |
@@ -435,11 +483,12 @@ unbound until a handler ships.
 
 Rows with a default key are registered by
 `KeymapStore.DEFAULT_BINDINGS` and may be overlaid in
-`[keybindings]`. `glue.open_s3_location`, `athena.open_result_location`, and
+`[keybindings]`. `glue.open_s3_location`, `glue.iceberg_info`, `athena.open_result_location`, and
 `athena.open_in_glue` are palette-only,
 registered in `ActionRegistry`, and absent from
 `KeymapStore.DEFAULT_BINDINGS`; assigning them a key is not currently
 supported.
+The Iceberg **Info** button provides the same action without the palette.
 Any unknown overlay id is logged and causes the app to fall back to
 the default keymap.
 
@@ -517,9 +566,10 @@ that key must move to another key, or explicitly remap/disable the new action:
 
 ```toml
 [keybindings]
-"app.transfer_history" = ["ctrl+h"]
+"app.transfer_history" = ["ctrl+b"]
 ```
 
 Custom bindings replace defaults. A new collision is rejected under the same
 strict rules as other actions; invalid overrides fall back to the default map
 with a startup warning. Choose a free key before saving the override.
+Check the [terminal alias guidance](#2-customizing) before choosing that key.
