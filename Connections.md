@@ -52,7 +52,10 @@ do not include URL username/password, query strings, or fragments.
 
 The UI
 and config loader apply the same validation, so an invalid hand-edited entry
-fails with a configuration error before a client is created. Every
+fails with a configuration error before a client is created. A key or table that
+aws-tui does not know is also an error, so a misspelled `protected` cannot leave a
+connection unprotected. The setup screen and **Settings → S3-compatible connections**
+name the key. Use a `#` comment for your own notes. Every
 S3-compatible entry requires one of the credential specifications below;
 `static` also requires nonblank `access_key_id` and `secret_access_key`.
 
@@ -79,7 +82,8 @@ Atomic credential updates alternate between
 config to the newly written revision, and then remove the superseded service. The two-slot scheme keeps rollback-safe committed generations without
 accumulating keychain entries. Hand-authored legacy `keychain:<service>` references and `static` entries remain
 readable; editing a static entry through Settings migrates it to keychain-backed
-storage.
+storage. Editing an `env:` or `aws-profile:` entry keeps that reference unless
+you change its keys; changed keys are saved to the keychain.
 
 Connection setup uses the same validated form and persistence owner as
 Settings; **Save and open** also explicitly selects the saved connection.
@@ -116,8 +120,9 @@ for session overrides and failure behavior.
 
 For AWS connections, region resolution follows the explicit connection
 region, the selected profile's configured region, `AWS_DEFAULT_REGION`, then
-`us-east-1`. This matches the botocore profile and region environment
-contracts consumed by the pinned SDK.
+`us-east-1`. The AWS CLI and botocore use `AWS_DEFAULT_REGION` before the
+profile's region, so a shell with that variable set can use a different region
+than aws-tui.
 
 Auto-discovered profiles do not need an application configuration entry.
 Saving their protection setting in Settings creates one. For other persistent

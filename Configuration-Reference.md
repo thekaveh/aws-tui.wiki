@@ -12,14 +12,29 @@ preserved when present.
 
 | Path | Contents |
 |---|---|
-| `<config-dir>/config.toml` | Connections + defaults + keybindings |
+| `<config-dir>/config.toml` | Connections, defaults, keybindings and the `[athena]` drafts setting |
 | `<config-dir>/workspaces.json` | Named navigation workspaces and bookmarks |
 | `<config-dir>/athena-drafts/<id>.json` | Opt-in local Athena SQL drafts |
+| `<config-dir>/sql-snippets.json` | Athena SQL snippet library, stored as plain text |
 | `<config-dir>/theme.tcss` | Optional `.tcss` overlay over the active theme |
 | `<config-dir>/themes/<name>.tcss` | Optional full custom themes |
 | `<cache-dir>/log/aws-tui.log` | JSON-lines log (rotated 5 MiB × 5) |
 | `<cache-dir>/transfers/<id>.jsonl` | Per-transfer interrupted-operation diagnostics |
+| `<cache-dir>/transfers/history/` | Transfer history records |
 | `<cache-dir>/crash/<ts>.txt` | Full traceback + log/action tail per crash |
+
+`config.toml` accepts only the tables `[connections.<name>]`, `[defaults]`,
+`[keybindings]` and `[athena]`, and only the keys that these guides describe. A file
+with any other table or key is refused as a whole. No configured connection opens
+until you repair it. An unknown action in `[keybindings]` is logged instead, and
+the default keys apply.
+
+A change made in the app edits only the affected lines of `config.toml`. Your
+comments, order and spacing stay. Removing a connection also removes the comments
+inside it and directly above it. A comment at the top of the file stays, and so does
+a comment with a blank line after it. The app rewrites the whole file without comments if it
+cannot edit the file this way, for example when connections are written as inline tables
+(`prod = { kind = "aws" }`) or dotted keys (`prod.kind = "aws"`).
 
 ## 2. Environment variables
 
@@ -41,21 +56,25 @@ aws-tui does not launch AWS CLI SSO setup or write credentials. Run `aws sso
 login --profile <name>` in a terminal when prompted. Then choose **Retry active
 source credentials** from the command palette (`:`) without relaunching.
 The app does not read `$PAGER` or
-`$EDITOR` in v0.8.x. The Quick Look full-file `$PAGER` shell-out is spec'd
-but not yet wired (see the
-`Deferred / v0.9 roadmap` block in the `[0.8.0]` section of
-`CHANGELOG.md`).
+`$EDITOR` in v0.9.x. The Quick Look full-file `$PAGER` shell-out is specified
+but not yet wired.
 
 ## 3. Localization
 
-aws-tui is English-only in v0.8.x. User-facing strings are intentionally
+aws-tui is English-only in v0.9.x. User-facing strings are intentionally
 hardcoded until a localization pass introduces translation bundles and
 locale-aware formatting.
 
 ## 4. Transfer history and keybindings
 
 Transfer summaries and current-schema interrupted journals live under the
-application cache directory. Retention defaults to the newest 100 summaries;
+application cache directory. The cache directory and its parent directories
+must not be symbolic links: aws-tui keeps transfer records only where another
+program cannot redirect them. If one of them is a link, aws-tui does not start
+and names the directory and the link. Replace the link with a real directory.
+On Linux, `$XDG_CACHE_HOME` can also choose the cache directory, but only when
+no `~/.cache/aws-tui` exists ([Platforms](Supported-Platforms#4-linux)).
+Retention defaults to the newest 100 summaries;
 there is no configuration setting for transfer resume or automatic retry.
 **Clear history** removes validated owned metadata only and preserves active
 operations and source/destination files. See [Cookbook](Cookbook#4-inspect-transfer-history-and-recovery-after-a-restart).
